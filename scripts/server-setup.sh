@@ -16,7 +16,12 @@ if [[ "${NODE_MAJOR}" -ge 22 ]]; then
 fi
 
 echo "Installing dependencies..."
-npm ci --omit=dev
+if [[ -f package-lock.json ]]; then
+  npm ci --omit=dev
+else
+  echo "No package-lock.json — using npm install (run git pull to get the lockfile)."
+  npm install --omit=dev
+fi
 
 echo "Creating upload directories..."
 mkdir -p uploads/avatars uploads/listings uploads/portfolio uploads/verification
