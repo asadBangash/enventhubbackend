@@ -1,5 +1,7 @@
 generator client {
-  provider = "prisma-client-js"
+  provider      = "prisma-client-js"
+  // Hostinger/shared Linux often uses OpenSSL 3; explicit target avoids engine panics during seed.
+  binaryTargets = ["native", "debian-openssl-3.0.x"]
 }
 
 datasource db {
