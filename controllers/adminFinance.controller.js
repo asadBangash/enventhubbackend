@@ -1,4 +1,5 @@
 const prisma = require("../config/db");
+const env = require("../config/env");
 const asyncHandler = require("../utils/asyncHandler");
 const { sendSuccess } = require("../utils/apiResponse");
 const { getPagination, buildPage } = require("../utils/pagination");
@@ -30,19 +31,28 @@ const listBookings = asyncHandler(async (req, res) => {
     prisma.booking.count({ where }),
   ]);
 
-  const items = rows.map((b) => ({
-    id: b.id,
-    buyer: b.buyer.name,
-    seller: sellerName(b.seller),
-    service: b.listing ? b.listing.title : null,
-    event: b.event ? b.event.name : null,
-    amount: Number(b.amount),
-    commission: b.commission ? Number(b.commission.amount) : null,
-    date: b.eventDate ? b.eventDate.toISOString() : null,
-    status: b.status,
-    paymentStatus: b.payment ? b.payment.status : "NONE",
-    createdAt: b.createdAt.toISOString(),
-  }));
+  const rate = env.commissionRate;
+  const items = rows.map((b) => {
+    const amount = Number(b.amount);
+  const commissionRecorded = b.commission ? Number(b.commission.amount) : null;
+    return {
+      id: b.id,
+      buyer: b.buyer.name,
+      seller: sellerName(b.seller),
+      service: b.listing ? b.listing.title : null,
+      event: b.event ? b.event.name : null,
+      amount,
+      commission: commissionRecorded,
+      commissionExpected:
+        commissionRecorded !== null ? null : Math.round(amount * rate * 100) / 100,
+      commissionRate: rate,
+      sellerNet: b.commission ? Number(b.commission.sellerNet) : null,
+      date: b.eventDate ? b.eventDate.toISOString() : null,
+      status: b.status,
+      paymentStatus: b.payment ? b.payment.status : "NONE",
+      createdAt: b.createdAt.toISOString(),
+    };
+  });
 
   sendSuccess(res, buildPage(items, total, page, pageSize));
 });

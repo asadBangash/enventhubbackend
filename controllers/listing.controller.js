@@ -90,6 +90,7 @@ const list = asyncHandler(async (req, res) => {
   } else {
     where.status = "APPROVED";
     sellerWhere.status = "active";
+    sellerWhere.sellerProfile = { is: { isVerified: true } };
 
     if (sellerId) {
       where.sellerId = Number(sellerId) || 0;
@@ -129,9 +130,7 @@ const list = asyncHandler(async (req, res) => {
   }
 
   if (verified === "true") {
-    sellerWhere.sellerProfile = {
-      is: { isVerified: true },
-    };
+    sellerWhere.sellerProfile = { is: { isVerified: true } };
   }
 
   // Availability filter.
@@ -253,11 +252,22 @@ const getOne = asyncHandler(async (req, res) => {
   );
 });
 
+const assertSellerCanPublish = (user, status) => {
+  if (status !== "PENDING") return;
+  if (!user.sellerProfile?.isVerified) {
+    throw new AppError(
+      "Your business account must be approved by an administrator before you can submit services for review.",
+      403
+    );
+  }
+};
+
 // POST /api/listings
 const create = asyncHandler(async (req, res) => {
   const data = req.body;
 
   await checkCategory(data.categoryId);
+  assertSellerCanPublish(req.user, data.status ?? "DRAFT");
 
   const listing = await prisma.listing.create({
     data: {
@@ -303,6 +313,10 @@ const update = asyncHandler(async (req, res) => {
 
   if (data.categoryId !== undefined) {
     await checkCategory(data.categoryId);
+  }
+
+  if (data.status === "PENDING") {
+    assertSellerCanPublish(req.user, "PENDING");
   }
 
   // Approved listings return for review after editing.

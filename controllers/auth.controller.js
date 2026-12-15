@@ -50,6 +50,8 @@ const register = asyncHandler(async (req, res) => {
             serviceAreas: serviceAreas ?? null,
             location: city ?? null,
             primaryCategoryId: primaryCategoryId ?? null,
+            verificationStatus: "submitted",
+            isVerified: false,
           },
         },
       }),

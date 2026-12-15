@@ -59,6 +59,7 @@ const toListing = (l, rating) => ({
   features: l.features,
   terms: l.terms,
   status: l.status,
+  createdAt: l.createdAt ? l.createdAt.toISOString() : null,
   isFeatured: l.isFeatured,
   category: l.category,
   images: (l.images || []).map((i) => ({ id: i.id, url: i.url, altText: i.altText })),

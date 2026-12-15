@@ -6,6 +6,7 @@ const { sendSuccess } = require("../utils/apiResponse");
 const { getPagination, buildPage } = require("../utils/pagination");
 const { oneOf } = require("../utils/helpers");
 const { logAction } = require("../services/audit.service");
+const { notify } = require("../services/notification.service");
 
 // GET /api/admin/users?role=buyer&status=active&q=ali  (FR-ADM-02)
 const listUsers = asyncHandler(async (req, res) => {
@@ -134,4 +135,53 @@ const setUserStatus = asyncHandler(async (req, res) => {
   sendSuccess(res, updated, `Account ${status}.`);
 });
 
-module.exports = { listUsers, listSellers, setUserStatus };
+// PATCH /api/admin/sellers/:id/verification  { decision: "approved" | "rejected", reviewNote? }
+const decideSellerVerification = asyncHandler(async (req, res) => {
+  const id = parseId(req.params.id, "Seller not found.");
+  const { decision, reviewNote } = req.body;
+
+  const user = await prisma.user.findUnique({
+    where: { id },
+    include: { sellerProfile: true },
+  });
+  if (!user || user.role !== "seller" || !user.sellerProfile) {
+    throw new AppError("Seller not found.", 404);
+  }
+  if (decision === "approved") {
+    if (user.sellerProfile.isVerified) {
+      throw new AppError("Seller is already verified.", 409);
+    }
+  } else if (user.sellerProfile.verificationStatus !== "submitted") {
+    throw new AppError("This seller is not awaiting approval.", 409);
+  }
+
+  await prisma.$transaction(async (tx) => {
+    await tx.sellerProfile.update({
+      where: { userId: id },
+      data: { verificationStatus: decision, isVerified: decision === "approved" },
+    });
+
+    await notify(
+      id,
+      "verification",
+      decision === "approved"
+        ? "Your business account has been approved. You can now publish services."
+        : reviewNote
+          ? `Your business registration was rejected: ${reviewNote}`
+          : "Your business registration was rejected. Contact support or update your profile and try again.",
+      tx
+    );
+    await logAction(
+      req.user.id,
+      `SELLER_VERIFICATION_${decision.toUpperCase()}`,
+      "User",
+      id,
+      user.email,
+      tx
+    );
+  });
+
+  sendSuccess(res, { id, verificationStatus: decision, isVerified: decision === "approved" }, `Seller ${decision}.`);
+});
+
+module.exports = { listUsers, listSellers, setUserStatus, decideSellerVerification };

@@ -31,6 +31,7 @@ router.get("/dashboard", admin.dashboard);
 router.get("/users", users.listUsers);
 router.patch("/users/:id/status", validate(setUserStatusSchema), users.setUserStatus);
 router.get("/sellers", users.listSellers);
+router.patch("/sellers/:id/verification", validate(verificationDecisionSchema), users.decideSellerVerification);
 
 // Seller verification
 router.get("/verification", verification.list);

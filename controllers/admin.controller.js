@@ -23,6 +23,10 @@ const dashboard = asyncHandler(async (req, res) => {
     openDisputes,
     totalBookings,
     completedBookings,
+    pendingBookings,
+    confirmedBookings,
+    inProgressBookings,
+    cancelledBookings,
     revenue,
     commission,
     recent,
@@ -31,10 +35,14 @@ const dashboard = asyncHandler(async (req, res) => {
     prisma.user.count({ where: { role: "seller" } }),
     prisma.listing.count({ where: { status: "APPROVED" } }),
     prisma.listing.count({ where: { status: "PENDING" } }),
-    prisma.verificationRequest.count({ where: { status: "submitted" } }),
+    prisma.sellerProfile.count({ where: { verificationStatus: "submitted" } }),
     prisma.dispute.count({ where: { status: "OPEN" } }),
     prisma.booking.count(),
     prisma.booking.count({ where: { status: "COMPLETED" } }),
+    prisma.booking.count({ where: { status: "PENDING" } }),
+    prisma.booking.count({ where: { status: "CONFIRMED" } }),
+    prisma.booking.count({ where: { status: "IN_PROGRESS" } }),
+    prisma.booking.count({ where: { status: "CANCELLED" } }),
     prisma.booking.aggregate({ where: { status: "COMPLETED" }, _sum: { amount: true } }),
     prisma.commission.aggregate({ _sum: { amount: true } }),
     prisma.booking.findMany({
@@ -57,6 +65,10 @@ const dashboard = asyncHandler(async (req, res) => {
     openDisputes,
     totalBookings,
     completedBookings,
+    pendingBookings,
+    confirmedBookings,
+    inProgressBookings,
+    cancelledBookings,
     totalRevenue: money(revenue._sum.amount),
     totalCommission: money(commission._sum.amount),
     recentBookings: recent.map((b) => ({
@@ -97,9 +109,16 @@ const moderateListing = asyncHandler(async (req, res) => {
   const id = parseId(req.params.id, "Service not found.");
   const status = req.body.status;
 
-  const existing = await prisma.listing.findUnique({ where: { id } });
+  const existing = await prisma.listing.findUnique({
+    where: { id },
+    include: { seller: { include: { sellerProfile: true } } },
+  });
   if (!existing || existing.status === "ARCHIVED") {
     throw new AppError("Service not found.", 404);
+  }
+
+  if (status === "APPROVED" && !existing.seller.sellerProfile?.isVerified) {
+    throw new AppError("Approve the seller account before approving their services.", 400);
   }
 
   const listing = await prisma.$transaction(async (tx) => {
