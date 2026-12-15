@@ -11,6 +11,10 @@ const path = require("path");
 
 const app = express();
 
+if (env.nodeEnv === "production") {
+  app.set("trust proxy", 1);
+}
+
 // Security headers (cross-origin allowed so the frontend can show uploaded images later)
 app.use(helmet({ crossOriginResourcePolicy: { policy: "cross-origin" } }));
 

@@ -3,13 +3,26 @@
 Live API: https://eventhubbackend.ayelectronicss.com  
 Frontend: https://eventhubfrontend.ayelectronicss.com
 
-## After `git pull` on the server
+## Hostinger Node.js (recommended)
+
+1. **hPanel** → **eventhubbackend.ayelectronicss.com** → **Node.js**
+   - Application startup file: `server.js`
+   - Node version: **20**
+   - Environment variables: see `.env.hostinger.example` (use `127.0.0.1` for MySQL from the app)
+2. **Git deploy** (hPanel Git or Cursor Hostinger): repo `asadBangash/enventhubbackend`, branch `main`, type **nodejs**.
+   - Build script: `build` (`prisma generate` + `prisma migrate deploy`)
+   - Start: `npm start`
+3. Health: `https://eventhubbackend.ayelectronicss.com/api/health`
+
+One-time seed (SSH): `npx prisma db seed` — skip `seed:demo` on production unless you want demo users.
+
+## After `git pull` on the server (manual)
 
 ```bash
 cd /path/to/enventhubbackend
 npm ci
-npx prisma migrate deploy
-npm run start    # or pm2 restart eventhub-api
+npm run build
+npm run start    # or Restart in hPanel
 ```
 
 ## Required environment (`.env` on server)
