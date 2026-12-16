@@ -34,6 +34,9 @@ app.post(
   (req, res, next) => require("./controllers/payment.controller").handleWebhook(req, res).catch(next)
 );
 
+// Gateway return posts (JazzCash / EasyPaisa)
+app.use(express.urlencoded({ extended: true }));
+
 // Read JSON bodies and cookies
 app.use(express.json());
 app.use(cookieParser());

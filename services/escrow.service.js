@@ -3,6 +3,7 @@ const { stripe, isEnabled } = require("./stripe.service");
 const { calculateCommission } = require("./commission.service");
 const { writeLedger } = require("./ledger.service");
 const { notify } = require("./notification.service");
+const { transferSellerNet } = require("./stripeConnect.service");
 
 const openDispute = async (tx, bookingId) =>
   tx.dispute.count({ where: { bookingId, status: "OPEN" } });
@@ -34,6 +35,9 @@ const captureEscrowForBooking = async (bookingId) => {
       throw err;
     }
   }
+
+  let pendingPayoutId = null;
+  let sellerNetAmount = 0;
 
   await prisma.$transaction(async (tx) => {
     if (await openDispute(tx, bookingId)) {
@@ -75,10 +79,11 @@ const captureEscrowForBooking = async (bookingId) => {
       });
     }
 
+    sellerNetAmount = Number(commission.sellerNet);
     const existingPayout = await tx.payoutRequest.findFirst({ where: { bookingId } });
     if (!existingPayout) {
       const onHold = (await openDispute(tx, bookingId)) > 0;
-      await tx.payoutRequest.create({
+      const created = await tx.payoutRequest.create({
         data: {
           sellerId: booking.sellerId,
           bookingId,
@@ -87,11 +92,40 @@ const captureEscrowForBooking = async (bookingId) => {
           note: `Auto payout for booking #${bookingId}`,
         },
       });
+      if (created.status === "PENDING") pendingPayoutId = created.id;
+    } else if (existingPayout.status === "PENDING") {
+      pendingPayoutId = existingPayout.id;
     }
 
     await notify(booking.sellerId, "payout", `Earnings for booking #${bookingId} are ready for payout.`, tx);
     await notify(booking.buyerId, "booking", `Payment for booking #${bookingId} was released to the provider.`, tx);
   });
+
+  if (pendingPayoutId) {
+    const freshBooking = await prisma.booking.findUnique({
+      where: { id: bookingId },
+      include: { payment: true },
+    });
+    try {
+      const transfer = await transferSellerNet(freshBooking, sellerNetAmount);
+      if (transfer.ok) {
+        await prisma.payoutRequest.update({
+          where: { id: pendingPayoutId },
+          data: {
+            status: "PAID",
+            note: `Stripe Connect transfer ${transfer.transferId}`,
+            processedAt: new Date(),
+          },
+        });
+      }
+    } catch (err) {
+      console.error("Stripe Connect transfer failed:", err.message);
+      await prisma.payoutRequest.update({
+        where: { id: pendingPayoutId },
+        data: { status: "FAILED", note: `Transfer failed: ${err.message}`.slice(0, 500) },
+      });
+    }
+  }
 
   return { ok: true };
 };

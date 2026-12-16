@@ -6,6 +6,7 @@ const parseId = require("../utils/parseId");
 const { sendSuccess } = require("../utils/apiResponse");
 const { toBooking } = require("../utils/serializers");
 const { bookingInclude } = require("../utils/includes");
+const assertPayableBooking = require("../utils/assertPayableBooking");
 const { notify } = require("../services/notification.service");
 const { writeLedger } = require("../services/ledger.service");
 const {
@@ -25,18 +26,9 @@ const toPayment = (p) => ({
   status: p.status,
 });
 
-const assertPayableBooking = async (bookingId, buyerId) => {
-  const booking = await prisma.booking.findUnique({
-    where: { id: bookingId },
-    include: bookingInclude,
-  });
-  if (!booking || booking.buyerId !== buyerId) throw new AppError("Booking not found.", 404);
-  if (!["CONFIRMED", "IN_PROGRESS"].includes(booking.status)) {
-    throw new AppError("Payment is available after the provider accepts your booking.", 409);
-  }
-  if (booking.payment?.status === "PAID") throw new AppError("This booking is already paid.", 409);
-  return booking;
-};
+const jazzcash = require("../services/jazzcash.service");
+const easypaisa = require("../services/easypaisa.service");
+const { connectEnabled } = require("../services/stripeConnect.service");
 
 // GET /api/payments/config
 const config = asyncHandler(async (req, res) => {
@@ -44,6 +36,10 @@ const config = asyncHandler(async (req, res) => {
     stripeEnabled: isEnabled(),
     publishableKey: env.stripe.publishableKey,
     currency: env.stripe.currency,
+    jazzcashEnabled: jazzcash.isEnabled(),
+    easypaisaEnabled: easypaisa.isEnabled(),
+    stripeConnectEnabled: connectEnabled(),
+    pkrCheckout: true,
   });
 });
 
@@ -108,7 +104,7 @@ const confirmSession = asyncHandler(async (req, res) => {
 // POST /api/payments (buyer) — demo fallback when Stripe keys are absent
 const createDemo = asyncHandler(async (req, res) => {
   if (env.nodeEnv === "production") {
-    throw new AppError("Demo payments are disabled in production. Configure Stripe.", 503);
+    throw new AppError("Demo payments are disabled in production. Use Stripe, JazzCash, or EasyPaisa.", 503);
   }
   if (isEnabled()) {
     throw new AppError("Use Stripe checkout for payments.", 400);
@@ -179,6 +175,10 @@ const handleWebhook = async (req, res) => {
   }
 
   try {
+    if (event.type === "account.updated") {
+      const { refreshAccountFlags } = require("../services/stripeConnect.service");
+      await refreshAccountFlags(event.data.object.id);
+    }
     if (event.type === "checkout.session.completed") {
       const session = event.data.object;
       if (session.metadata?.purpose === "booking_payment" && session.metadata?.bookingId) {
@@ -203,4 +203,11 @@ const handleWebhook = async (req, res) => {
   res.json({ received: true });
 };
 
-module.exports = { config, createCheckout, confirmSession, createDemo, handleWebhook, toPayment };
+module.exports = {
+  config,
+  createCheckout,
+  confirmSession,
+  createDemo,
+  handleWebhook,
+  toPayment,
+};

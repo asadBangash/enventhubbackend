@@ -5,6 +5,27 @@ const parseId = require("../utils/parseId");
 const { sendSuccess } = require("../utils/apiResponse");
 const { getPagination, buildPage } = require("../utils/pagination");
 const { availableBalance } = require("../services/payout.service");
+const {
+  connectEnabled,
+  createOnboardingLink,
+  getSellerConnect,
+} = require("../services/stripeConnect.service");
+
+const stripeConnectStatus = asyncHandler(async (req, res) => {
+  const profile = await getSellerConnect(req.user.id);
+  sendSuccess(res, {
+    enabled: connectEnabled(),
+    accountId: profile?.stripeConnectAccountId || null,
+    detailsSubmitted: Boolean(profile?.stripeConnectDetailsSubmitted),
+    payoutsEnabled: Boolean(profile?.stripeConnectPayoutsEnabled),
+  });
+});
+
+const stripeConnectOnboard = asyncHandler(async (req, res) => {
+  if (!connectEnabled()) throw new AppError("Stripe Connect is not enabled on this platform.", 503);
+  const link = await createOnboardingLink(req.user);
+  sendSuccess(res, link, "Complete onboarding with Stripe.");
+});
 
 // GET /api/payouts/balance  (seller)
 const balance = asyncHandler(async (req, res) => {
@@ -131,4 +152,12 @@ const updateAdmin = asyncHandler(async (req, res) => {
   sendSuccess(res, { id: updated.id, status: updated.status }, "Payout request updated.");
 });
 
-module.exports = { balance, listMine, create, listAdmin, updateAdmin };
+module.exports = {
+  balance,
+  listMine,
+  create,
+  listAdmin,
+  updateAdmin,
+  stripeConnectStatus,
+  stripeConnectOnboard,
+};
