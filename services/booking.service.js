@@ -1,4 +1,5 @@
-const env = require("../config/env");
+const AppError = require("../utils/AppError");
+const { calculateCommission } = require("./commission.service");
 
 const DAY = 24 * 60 * 60 * 1000;
 const dayStart = (date) => new Date(date.toISOString().slice(0, 10) + "T00:00:00.000Z");
@@ -35,14 +36,24 @@ const releaseSlot = async (tx, booking) => {
   }
 };
 
-// Commission is charged to the seller. Net earnings = amount - commission.
-const createCommission = (tx, booking) => {
-  const rate = env.commissionRate;
-  const amount = Math.round(Number(booking.amount) * rate * 100) / 100;
-  const sellerNet = Math.round((Number(booking.amount) - amount) * 100) / 100;
+const createCommission = async (tx, booking) => {
+  const calc = await calculateCommission(booking, tx);
   return tx.commission.create({
-    data: { bookingId: booking.id, rate, amount, sellerNet },
+    data: { bookingId: booking.id, rate: calc.rate, amount: calc.amount, sellerNet: calc.sellerNet },
   });
 };
 
-module.exports = { markSlotBooked, releaseSlot, createCommission };
+const assertSlotAvailable = async (tx, sellerId, eventDate) => {
+  if (!eventDate) return;
+  const start = dayStart(eventDate);
+  const booked = await tx.booking.count({
+    where: {
+      sellerId,
+      status: { in: ["CONFIRMED", "IN_PROGRESS"] },
+      eventDate: { gte: start, lt: new Date(start.getTime() + DAY) },
+    },
+  });
+  if (booked > 0) throw new AppError("This provider is already booked for that date.", 409);
+};
+
+module.exports = { markSlotBooked, releaseSlot, createCommission, assertSlotAvailable, dayStart };

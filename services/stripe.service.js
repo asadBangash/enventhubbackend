@@ -1,8 +1,8 @@
 const Stripe = require("stripe");
 const env = require("../config/env");
 const prisma = require("../config/db");
-const { createCommission } = require("./booking.service");
 const { notify } = require("./notification.service");
+const { writeLedger } = require("./ledger.service");
 
 const stripe = env.stripe.secretKey ? new Stripe(env.stripe.secretKey) : null;
 
@@ -49,6 +49,7 @@ const finalizeBookingPayment = async (bookingId, session) => {
         amount: booking.amount,
         buyerFee: 0,
         status: "PAID",
+        escrowState: "HELD",
         idempotencyKey: key,
         stripeSessionId: session?.id || null,
         stripePaymentIntentId:
@@ -56,12 +57,18 @@ const finalizeBookingPayment = async (bookingId, session) => {
       },
     });
 
-    if (!booking.commission) {
-      await createCommission(tx, booking);
-    }
+    await writeLedger(tx, {
+      bookingId,
+      userId: booking.buyerId,
+      entryType: "CUSTOMER_PAYMENT_HELD",
+      direction: "DEBIT",
+      amount: Number(booking.amount),
+      reference: key,
+      meta: { escrow: true },
+    });
 
-    await notify(booking.sellerId, "payment", `Payment received for booking #${bookingId}.`, tx);
-    await notify(booking.buyerId, "payment", `Your payment for booking #${bookingId} was successful.`, tx);
+    await notify(booking.sellerId, "payment", `Customer paid for booking #${bookingId} (held in escrow).`, tx);
+    await notify(booking.buyerId, "payment", `Your payment for booking #${bookingId} is secured until completion.`, tx);
   });
   } catch (err) {
     if (err.code === "P2002") return { ok: true, alreadyPaid: true };

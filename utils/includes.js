@@ -29,6 +29,8 @@ const bookingInclude = {
   },
   payment: true,
   commission: true,
+  payoutRequest: true,
+  disputes: { where: { status: "OPEN" }, take: 1 },
 };
 
 module.exports = { listingInclude, requestInclude, bookingInclude };

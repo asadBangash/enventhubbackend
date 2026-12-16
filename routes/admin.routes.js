@@ -61,6 +61,8 @@ router.patch("/disputes/:id", validate(resolveDisputeSchema), ops.resolveDispute
 router.get("/bookings", finance.listBookings);
 router.get("/payments", finance.listPayments);
 router.get("/commissions", finance.listCommissions);
+router.get("/commission-settings", finance.getCommissionSettings);
+router.patch("/commission-settings", finance.updateCommissionSettings);
 router.get("/reports", finance.reports);
 router.get("/payouts", payouts.listAdmin);
 router.patch("/payouts/:id", payouts.updateAdmin);

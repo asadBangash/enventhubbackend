@@ -1,0 +1,99 @@
+const prisma = require("../config/db");
+const { stripe, isEnabled } = require("./stripe.service");
+const { calculateCommission } = require("./commission.service");
+const { writeLedger } = require("./ledger.service");
+const { notify } = require("./notification.service");
+
+const openDispute = async (tx, bookingId) =>
+  tx.dispute.count({ where: { bookingId, status: "OPEN" } });
+
+const captureEscrowForBooking = async (bookingId) => {
+  const booking = await prisma.booking.findUnique({
+    where: { id: bookingId },
+    include: { payment: true, commission: true, payoutRequest: true, disputes: true },
+  });
+  if (!booking?.payment || booking.payment.status !== "PAID") {
+    return { ok: false, reason: "not_paid" };
+  }
+  if (booking.payment.escrowState === "RELEASED") {
+    return { ok: true, alreadyReleased: true };
+  }
+  if (await openDispute(prisma, bookingId)) {
+    return { ok: false, reason: "dispute_open" };
+  }
+
+  const intentId = booking.payment.stripePaymentIntentId;
+  if (isEnabled() && intentId && booking.payment.escrowState === "HELD") {
+    try {
+      const intent = await stripe.paymentIntents.retrieve(intentId);
+      if (intent.status === "requires_capture") {
+        await stripe.paymentIntents.capture(intentId);
+      }
+    } catch (err) {
+      console.error("Stripe capture failed:", err.message);
+      throw err;
+    }
+  }
+
+  await prisma.$transaction(async (tx) => {
+    if (await openDispute(tx, bookingId)) {
+      throw new Error("DISPUTE_OPEN");
+    }
+
+    await tx.payment.update({
+      where: { bookingId },
+      data: { escrowState: "RELEASED", capturedAt: new Date() },
+    });
+
+    let commission = booking.commission;
+    if (!commission) {
+      const calc = await calculateCommission(booking, tx);
+      commission = await tx.commission.create({
+        data: {
+          bookingId,
+          rate: calc.rate,
+          amount: calc.amount,
+          sellerNet: calc.sellerNet,
+        },
+      });
+      await writeLedger(tx, {
+        bookingId,
+        userId: null,
+        entryType: "PLATFORM_COMMISSION",
+        direction: "CREDIT",
+        amount: calc.amount,
+        reference: `booking-${bookingId}`,
+        meta: { rate: calc.rate },
+      });
+      await writeLedger(tx, {
+        bookingId,
+        userId: booking.sellerId,
+        entryType: "SELLER_EARNINGS",
+        direction: "CREDIT",
+        amount: calc.sellerNet,
+        reference: `booking-${bookingId}`,
+      });
+    }
+
+    const existingPayout = await tx.payoutRequest.findFirst({ where: { bookingId } });
+    if (!existingPayout) {
+      const onHold = (await openDispute(tx, bookingId)) > 0;
+      await tx.payoutRequest.create({
+        data: {
+          sellerId: booking.sellerId,
+          bookingId,
+          amount: commission.sellerNet,
+          status: onHold ? "ON_HOLD" : "PENDING",
+          note: `Auto payout for booking #${bookingId}`,
+        },
+      });
+    }
+
+    await notify(booking.sellerId, "payout", `Earnings for booking #${bookingId} are ready for payout.`, tx);
+    await notify(booking.buyerId, "booking", `Payment for booking #${bookingId} was released to the provider.`, tx);
+  });
+
+  return { ok: true };
+};
+
+module.exports = { captureEscrowForBooking };

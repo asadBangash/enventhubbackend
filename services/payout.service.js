@@ -10,7 +10,7 @@ const paidSellerNet = async (sellerId, tx = prisma) => {
 
 const reservedPayouts = async (sellerId, tx = prisma) => {
   const rows = await tx.payoutRequest.findMany({
-    where: { sellerId, status: { in: ["PENDING", "APPROVED", "PAID"] } },
+    where: { sellerId, status: { in: ["PENDING", "PROCESSING", "APPROVED", "PAID", "ON_HOLD"] } },
     select: { amount: true },
   });
   return rows.reduce((sum, r) => sum + Number(r.amount), 0);

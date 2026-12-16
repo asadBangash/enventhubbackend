@@ -52,6 +52,11 @@ const create = asyncHandler(async (req, res) => {
   const otherUserId = booking.buyerId === me ? booking.sellerId : booking.buyerId;
 
   const dispute = await prisma.$transaction(async (tx) => {
+    await tx.payoutRequest.updateMany({
+      where: { bookingId, status: { in: ["PENDING", "PROCESSING"] } },
+      data: { status: "ON_HOLD" },
+    });
+
     const created = await tx.dispute.create({
       data: { bookingId, raisedById: me, description },
     });

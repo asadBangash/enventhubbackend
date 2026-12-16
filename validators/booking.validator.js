@@ -1,6 +1,17 @@
 const { z } = require("zod");
 
-// Seller confirms deal (CONFIRMED), then progresses service; buyer pays after COMPLETED.
+const createBookingSchema = z.object({
+  listingId: z.coerce.number().int().positive(),
+  eventId: z.coerce.number().int().positive().optional(),
+  eventDate: z.string().min(8),
+  eventTime: z.string().trim().max(32).optional(),
+  location: z.string().trim().max(255).optional(),
+  requirements: z.string().trim().max(5000).optional(),
+  packageTier: z.enum(["BASIC", "STANDARD", "PREMIUM"]).optional(),
+  amount: z.coerce.number().positive().optional(),
+});
+
+// Seller confirms (CONFIRMED); buyer pays while CONFIRMED/IN_PROGRESS; payout after buyer confirms completion.
 const updateBookingStatusSchema = z.object({
   status: z.enum(["CONFIRMED", "CANCELLED", "IN_PROGRESS", "COMPLETED"], {
     message: "Invalid booking status.",
@@ -23,4 +34,10 @@ const createPaymentSchema = z.object({
   method: z.enum(["card", "jazzcash", "easypaisa", "bank_transfer", "bank"]).optional(),
 });
 
-module.exports = { updateBookingStatusSchema, createPaymentSchema, checkoutPaymentSchema, confirmSessionSchema };
+module.exports = {
+  createBookingSchema,
+  updateBookingStatusSchema,
+  createPaymentSchema,
+  checkoutPaymentSchema,
+  confirmSessionSchema,
+};

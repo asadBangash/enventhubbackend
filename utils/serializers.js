@@ -144,6 +144,13 @@ const toBooking = (b, viewerRole = "buyer") => ({
   status: b.status,
   note: b.note,
   notes: b.note,
+  eventTime: b.eventTime,
+  location: b.location,
+  requirements: b.requirements,
+  eventPhase: b.eventPhase,
+  awaitingBuyerConfirmation: Boolean(b.awaitingBuyerConfirmation),
+  buyerConfirmedAt: iso(b.buyerConfirmedAt),
+  rejectedReason: b.rejectedReason,
   createdAt: iso(b.createdAt),
   platformFee: b.payment ? Number(b.payment.buyerFee) : 0,
   payment: b.payment
@@ -153,8 +160,11 @@ const toBooking = (b, viewerRole = "buyer") => ({
         amount: Number(b.payment.amount),
         buyerFee: Number(b.payment.buyerFee),
         status: b.payment.status,
+        escrowState: b.payment.escrowState,
+        capturedAt: b.payment.capturedAt ? iso(b.payment.capturedAt) : null,
       }
     : null,
+  payoutStatus: b.payoutRequest?.status || null,
   // Commission is visible to the seller and admin only (SRS FR-REV-04)
   ...(b.commission && viewerRole !== "buyer"
     ? {

@@ -7,6 +7,7 @@ const { sendSuccess } = require("../utils/apiResponse");
 const { toBooking } = require("../utils/serializers");
 const { bookingInclude } = require("../utils/includes");
 const { notify } = require("../services/notification.service");
+const { writeLedger } = require("../services/ledger.service");
 const {
   stripe,
   isEnabled,
@@ -30,8 +31,8 @@ const assertPayableBooking = async (bookingId, buyerId) => {
     include: bookingInclude,
   });
   if (!booking || booking.buyerId !== buyerId) throw new AppError("Booking not found.", 404);
-  if (booking.status !== "COMPLETED") {
-    throw new AppError("Payment is available after the service is marked completed.", 409);
+  if (!["CONFIRMED", "IN_PROGRESS"].includes(booking.status)) {
+    throw new AppError("Payment is available after the provider accepts your booking.", 409);
   }
   if (booking.payment?.status === "PAID") throw new AppError("This booking is already paid.", 409);
   return booking;
@@ -59,6 +60,7 @@ const createCheckout = asyncHandler(async (req, res) => {
     mode: "payment",
     customer: customerId,
     payment_method_types: ["card"],
+    payment_intent_data: { capture_method: "manual" },
     line_items: [
       {
         quantity: 1,
@@ -67,7 +69,7 @@ const createCheckout = asyncHandler(async (req, res) => {
           unit_amount: amount,
           product_data: {
             name: booking.listing?.title || `Booking #${booking.id}`,
-            description: `EventHub — pay provider after service completion (booking #${booking.id})`,
+            description: `EventHub — secure escrow for booking #${booking.id} (released after event completion)`,
           },
         },
       },
@@ -105,6 +107,9 @@ const confirmSession = asyncHandler(async (req, res) => {
 
 // POST /api/payments (buyer) — demo fallback when Stripe keys are absent
 const createDemo = asyncHandler(async (req, res) => {
+  if (env.nodeEnv === "production") {
+    throw new AppError("Demo payments are disabled in production. Configure Stripe.", 503);
+  }
   if (isEnabled()) {
     throw new AppError("Use Stripe checkout for payments.", 400);
   }
@@ -131,12 +136,20 @@ const createDemo = asyncHandler(async (req, res) => {
         amount: booking.amount,
         buyerFee: 0,
         status: "PAID",
+        escrowState: "HELD",
         idempotencyKey,
       },
     });
 
-    const { createCommission } = require("../services/booking.service");
-    await createCommission(tx, booking);
+    await writeLedger(tx, {
+      bookingId,
+      userId: booking.buyerId,
+      entryType: "CUSTOMER_PAYMENT_HELD",
+      direction: "DEBIT",
+      amount: Number(booking.amount),
+      reference: idempotencyKey,
+      meta: { escrow: true, demo: true },
+    });
     await notify(booking.sellerId, "payment", `Payment received for booking #${bookingId}.`, tx);
     await notify(booking.buyerId, "payment", `Payment recorded for booking #${bookingId}.`, tx);
 

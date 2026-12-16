@@ -200,4 +200,40 @@ const reports = asyncHandler(async (req, res) => {
   });
 });
 
-module.exports = { listBookings, listPayments, listCommissions, reports };
+const {
+  getDefaultRate,
+  getCategoryRates,
+  setDefaultRate,
+  setCategoryRates,
+} = require("../services/commission.service");
+
+const getCommissionSettings = asyncHandler(async (req, res) => {
+  const [defaultRate, categoryRates] = await Promise.all([getDefaultRate(), getCategoryRates()]);
+  sendSuccess(res, { defaultRate, categoryRates });
+});
+
+const updateCommissionSettings = asyncHandler(async (req, res) => {
+  const { defaultRate, categoryRates } = req.body;
+  await prisma.$transaction(async (tx) => {
+    if (defaultRate !== undefined) await setDefaultRate(defaultRate, tx);
+    if (categoryRates !== undefined) await setCategoryRates(categoryRates, tx);
+    await tx.auditLog.create({
+      data: {
+        adminId: req.user.id,
+        action: "COMMISSION_SETTINGS_UPDATE",
+        entity: "platform",
+        details: JSON.stringify({ defaultRate, categoryRates }),
+      },
+    });
+  });
+  sendSuccess(res, { defaultRate: await getDefaultRate(), categoryRates: await getCategoryRates() }, "Commission settings updated.");
+});
+
+module.exports = {
+  listBookings,
+  listPayments,
+  listCommissions,
+  reports,
+  getCommissionSettings,
+  updateCommissionSettings,
+};
