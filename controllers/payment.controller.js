@@ -16,6 +16,7 @@ const {
   pkrToStripeAmount,
   finalizeBookingPayment,
   getEffectiveStripe,
+  cardCheckoutMethods,
 } = require("../services/stripe.service");
 const jazzcash = require("../services/jazzcash.service");
 const easypaisa = require("../services/easypaisa.service");
@@ -71,7 +72,7 @@ const createCheckout = asyncHandler(async (req, res) => {
   const session = await stripe.checkout.sessions.create({
     mode: "payment",
     customer: customerId,
-    payment_method_types: ["card"],
+    ...cardCheckoutMethods(),
     payment_intent_data: { capture_method: "manual" },
     line_items: [
       {

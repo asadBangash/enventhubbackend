@@ -192,8 +192,9 @@ const toReview = (r) => ({
 
 // Conversations are always between one buyer and one seller
 const toConversation = (c) => {
-  const buyer = c.userA.role === "buyer" ? c.userA : c.userB;
-  const seller = c.userA.role === "seller" ? c.userA : c.userB;
+  const users = [c.userA, c.userB].filter(Boolean);
+  const buyer = users.find((u) => u.role === "buyer") || users[0];
+  const seller = users.find((u) => u.role === "seller") || users[1] || users[0];
   return {
     id: c.id,
     buyerId: buyer.id,

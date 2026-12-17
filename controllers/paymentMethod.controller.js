@@ -4,7 +4,7 @@ const AppError = require("../utils/AppError");
 const asyncHandler = require("../utils/asyncHandler");
 const parseId = require("../utils/parseId");
 const { sendSuccess } = require("../utils/apiResponse");
-const { getStripeClient, isEnabled, ensureCustomer } = require("../services/stripe.service");
+const { getStripeClient, isEnabled, ensureCustomer, cardCheckoutMethods } = require("../services/stripe.service");
 
 const maskAccount = (num) => (num.length <= 4 ? num : `****${num.slice(-4)}`);
 
@@ -55,7 +55,7 @@ const createStripeSetup = asyncHandler(async (req, res) => {
   const session = await stripe.checkout.sessions.create({
     mode: "setup",
     customer: customerId,
-    payment_method_types: ["card"],
+    ...cardCheckoutMethods(),
     metadata: { userId: String(req.user.id), purpose: "save_card" },
     success_url: `${env.clientUrl}/buyer/settings?card_saved=1`,
     cancel_url: `${env.clientUrl}/buyer/settings?card_cancelled=1`,

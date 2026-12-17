@@ -107,6 +107,9 @@ const savePaymentMethodFromSetup = async (userId, paymentMethodId) => {
   });
 };
 
+/** Stripe API 2026+: use allowed_payment_method_types instead of payment_method_types. */
+const cardCheckoutMethods = () => ({ allowed_payment_method_types: ["card"] });
+
 module.exports = {
   getStripeClient,
   isEnabled,
@@ -115,4 +118,5 @@ module.exports = {
   finalizeBookingPayment,
   savePaymentMethodFromSetup,
   getEffectiveStripe,
+  cardCheckoutMethods,
 };

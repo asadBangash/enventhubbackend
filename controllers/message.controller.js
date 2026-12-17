@@ -80,13 +80,20 @@ const send = asyncHandler(async (req, res) => {
     where: { userAId_userBId: { userAId, userBId } },
   });
 
-  // A seller may only reply to buyers who contacted them (SRS NFR-07)
+  // Providers may message organizers who have a request, offer, or booking with them.
   if (me.role === "seller" && !existing) {
-    const linked = await prisma.serviceRequest.count({
-      where: { sellerId: me.id, buyerId: recipient.id },
-    });
+    const linked =
+      (await prisma.serviceRequest.count({
+        where: { sellerId: me.id, buyerId: recipient.id },
+      })) +
+      (await prisma.booking.count({
+        where: { sellerId: me.id, buyerId: recipient.id },
+      })) +
+      (await prisma.offer.count({
+        where: { sellerId: me.id, request: { buyerId: recipient.id } },
+      }));
     if (linked === 0) {
-      throw new AppError("You can only message buyers who contacted you.", 403);
+      throw new AppError("You can only message organizers who have requested or booked your services.", 403);
     }
   }
 
