@@ -4,7 +4,7 @@ const AppError = require("../utils/AppError");
 const asyncHandler = require("../utils/asyncHandler");
 const parseId = require("../utils/parseId");
 const { sendSuccess } = require("../utils/apiResponse");
-const { stripe, isEnabled, ensureCustomer } = require("../services/stripe.service");
+const { getStripeClient, isEnabled, ensureCustomer } = require("../services/stripe.service");
 
 const maskAccount = (num) => (num.length <= 4 ? num : `****${num.slice(-4)}`);
 
@@ -48,9 +48,10 @@ const list = asyncHandler(async (req, res) => {
 // POST /api/payment-methods/stripe-setup  (buyer — add card via Stripe)
 const createStripeSetup = asyncHandler(async (req, res) => {
   if (req.user.role !== "buyer") throw new AppError("Only organizers can save cards.", 403);
-  if (!isEnabled()) throw new AppError("Stripe is not configured.", 503);
+  if (!(await isEnabled())) throw new AppError("Stripe is not configured.", 503);
 
   const customerId = await ensureCustomer(req.user);
+  const stripe = await getStripeClient();
   const session = await stripe.checkout.sessions.create({
     mode: "setup",
     customer: customerId,

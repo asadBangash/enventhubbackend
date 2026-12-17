@@ -1,5 +1,5 @@
 const prisma = require("../config/db");
-const { stripe, isEnabled } = require("./stripe.service");
+const { getStripeClient, isEnabled } = require("./stripe.service");
 const { calculateCommission } = require("./commission.service");
 const { writeLedger } = require("./ledger.service");
 const { notify } = require("./notification.service");
@@ -24,7 +24,8 @@ const captureEscrowForBooking = async (bookingId) => {
   }
 
   const intentId = booking.payment.stripePaymentIntentId;
-  if (isEnabled() && intentId && booking.payment.escrowState === "HELD") {
+  const stripe = await getStripeClient();
+  if (stripe && (await isEnabled()) && intentId && booking.payment.escrowState === "HELD") {
     try {
       const intent = await stripe.paymentIntents.retrieve(intentId);
       if (intent.status === "requires_capture") {

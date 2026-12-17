@@ -229,6 +229,21 @@ const updateCommissionSettings = asyncHandler(async (req, res) => {
   sendSuccess(res, { defaultRate: await getDefaultRate(), categoryRates: await getCategoryRates() }, "Commission settings updated.");
 });
 
+const {
+  getPublicAdminSettings,
+  saveSettings,
+  DEFAULT_SETTINGS,
+} = require("../services/paymentSettings.service");
+
+const getPaymentSettings = asyncHandler(async (req, res) => {
+  sendSuccess(res, await getPublicAdminSettings());
+});
+
+const updatePaymentSettings = asyncHandler(async (req, res) => {
+  await saveSettings(req.body, req.user.id);
+  sendSuccess(res, await getPublicAdminSettings(), "Payment gateway settings saved.");
+});
+
 module.exports = {
   listBookings,
   listPayments,
@@ -236,4 +251,7 @@ module.exports = {
   reports,
   getCommissionSettings,
   updateCommissionSettings,
+  getPaymentSettings,
+  updatePaymentSettings,
+  DEFAULT_SETTINGS,
 };

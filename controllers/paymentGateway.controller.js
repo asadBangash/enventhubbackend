@@ -20,20 +20,20 @@ const redirectOutcome = (bookingId, gateway, ok, message) => {
 };
 
 const startJazzCash = asyncHandler(async (req, res) => {
-  if (!jazzcash.isEnabled()) throw new AppError("JazzCash is not configured on the server.", 503);
+  if (!(await jazzcash.isEnabled())) throw new AppError("JazzCash is not configured. Enable it in admin Payment gateways.", 503);
   const bookingId = parseId(req.body.bookingId, "Booking is required.");
   const booking = await assertPayableBooking(bookingId, req.user.id);
-  const checkout = jazzcash.createHostedCheckout({ booking, buyer: req.user });
+  const checkout = await jazzcash.createHostedCheckout({ booking, buyer: req.user });
   const idempotencyKey = `jazzcash_${checkout.txnRefNo}`;
   await markGatewayProcessing(booking.id, "JAZZCASH", checkout.txnRefNo, idempotencyKey);
   sendSuccess(res, checkout, "Submit the form to JazzCash to pay.");
 });
 
 const startEasyPaisa = asyncHandler(async (req, res) => {
-  if (!easypaisa.isEnabled()) throw new AppError("EasyPaisa is not configured on the server.", 503);
+  if (!(await easypaisa.isEnabled())) throw new AppError("EasyPaisa is not configured. Enable it in admin Payment gateways.", 503);
   const bookingId = parseId(req.body.bookingId, "Booking is required.");
   const booking = await assertPayableBooking(bookingId, req.user.id);
-  const checkout = easypaisa.createHostedCheckout({ booking, buyer: req.user });
+  const checkout = await easypaisa.createHostedCheckout({ booking, buyer: req.user });
   const idempotencyKey = `easypaisa_${checkout.orderRefNum}`;
   await markGatewayProcessing(booking.id, "EASYPAISA", checkout.orderRefNum, idempotencyKey);
   sendSuccess(res, checkout, "Submit the form to EasyPaisa to pay.");
@@ -41,9 +41,10 @@ const startEasyPaisa = asyncHandler(async (req, res) => {
 
 const jazzcashCallback = asyncHandler(async (req, res) => {
   const body = req.body || {};
-  if (!jazzcash.isEnabled()) return res.redirect(redirectOutcome(0, "jazzcash", false, "Gateway disabled"));
+  const cfg = await jazzcash.getEffectiveJazzcash();
+  if (!cfg) return res.redirect(redirectOutcome(0, "jazzcash", false, "Gateway disabled"));
 
-  if (!jazzcash.verifySecureHash(body, env.jazzcash.integritySalt)) {
+  if (!jazzcash.verifySecureHash(body, cfg.integritySalt)) {
     const { bookingId } = jazzcash.parseCallback(body);
     return res.redirect(redirectOutcome(bookingId || 0, "jazzcash", false, "Invalid signature"));
   }
@@ -71,7 +72,7 @@ const jazzcashCallback = asyncHandler(async (req, res) => {
 
 const easypaisaCallback = asyncHandler(async (req, res) => {
   const body = req.body || {};
-  if (!easypaisa.isEnabled()) return res.redirect(redirectOutcome(0, "easypaisa", false, "Gateway disabled"));
+  if (!(await easypaisa.isEnabled())) return res.redirect(redirectOutcome(0, "easypaisa", false, "Gateway disabled"));
 
   const { bookingId, orderRefNum } = easypaisa.parseCallback(body);
   if (!bookingId) return res.redirect(redirectOutcome(0, "easypaisa", false, "Invalid booking"));

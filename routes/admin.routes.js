@@ -63,6 +63,8 @@ router.get("/payments", finance.listPayments);
 router.get("/commissions", finance.listCommissions);
 router.get("/commission-settings", finance.getCommissionSettings);
 router.patch("/commission-settings", finance.updateCommissionSettings);
+router.get("/payment-settings", finance.getPaymentSettings);
+router.patch("/payment-settings", finance.updatePaymentSettings);
 router.get("/reports", finance.reports);
 router.get("/payouts", payouts.listAdmin);
 router.patch("/payouts/:id", payouts.updateAdmin);

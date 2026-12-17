@@ -3,13 +3,19 @@ const env = require("../config/env");
 const prisma = require("../config/db");
 const { notify } = require("./notification.service");
 const { writeLedger } = require("./ledger.service");
+const { getEffectiveStripe } = require("./paymentSettings.service");
 
-const stripe = env.stripe.secretKey ? new Stripe(env.stripe.secretKey) : null;
+const getStripeClient = async () => {
+  const cfg = await getEffectiveStripe();
+  if (!cfg?.secretKey) return null;
+  return new Stripe(cfg.secretKey);
+};
 
-const isEnabled = () => Boolean(stripe);
+const isEnabled = async () => Boolean(await getEffectiveStripe());
 
-const pkrToStripeAmount = (amountPkr) => {
-  const currency = env.stripe.currency;
+const pkrToStripeAmount = async (amountPkr) => {
+  const cfg = (await getEffectiveStripe()) || { currency: env.stripe.currency };
+  const currency = cfg.currency || env.stripe.currency;
   if (currency === "usd") {
     return Math.max(50, Math.round((Number(amountPkr) / env.stripe.pkrPerUsd) * 100));
   }
@@ -17,6 +23,7 @@ const pkrToStripeAmount = (amountPkr) => {
 };
 
 const ensureCustomer = async (user) => {
+  const stripe = await getStripeClient();
   if (!stripe) return null;
   if (user.stripeCustomerId) return user.stripeCustomerId;
   const customer = await stripe.customers.create({
@@ -40,36 +47,36 @@ const finalizeBookingPayment = async (bookingId, session) => {
   if (booking.payment?.status === "PAID") return { ok: true, alreadyPaid: true };
 
   try {
-  await prisma.$transaction(async (tx) => {
-    const key = session?.id ? `stripe_${session.id}` : `stripe_pi_${session.payment_intent}`;
-    await tx.payment.create({
-      data: {
+    await prisma.$transaction(async (tx) => {
+      const key = session?.id ? `stripe_${session.id}` : `stripe_pi_${session.payment_intent}`;
+      await tx.payment.create({
+        data: {
+          bookingId,
+          method: "STRIPE",
+          amount: booking.amount,
+          buyerFee: 0,
+          status: "PAID",
+          escrowState: "HELD",
+          idempotencyKey: key,
+          stripeSessionId: session?.id || null,
+          stripePaymentIntentId:
+            typeof session?.payment_intent === "string" ? session.payment_intent : session?.payment_intent?.id || null,
+        },
+      });
+
+      await writeLedger(tx, {
         bookingId,
-        method: "STRIPE",
-        amount: booking.amount,
-        buyerFee: 0,
-        status: "PAID",
-        escrowState: "HELD",
-        idempotencyKey: key,
-        stripeSessionId: session?.id || null,
-        stripePaymentIntentId:
-          typeof session?.payment_intent === "string" ? session.payment_intent : session?.payment_intent?.id || null,
-      },
-    });
+        userId: booking.buyerId,
+        entryType: "CUSTOMER_PAYMENT_HELD",
+        direction: "DEBIT",
+        amount: Number(booking.amount),
+        reference: key,
+        meta: { escrow: true },
+      });
 
-    await writeLedger(tx, {
-      bookingId,
-      userId: booking.buyerId,
-      entryType: "CUSTOMER_PAYMENT_HELD",
-      direction: "DEBIT",
-      amount: Number(booking.amount),
-      reference: key,
-      meta: { escrow: true },
+      await notify(booking.sellerId, "payment", `Customer paid for booking #${bookingId} (held in escrow).`, tx);
+      await notify(booking.buyerId, "payment", `Your payment for booking #${bookingId} is secured until completion.`, tx);
     });
-
-    await notify(booking.sellerId, "payment", `Customer paid for booking #${bookingId} (held in escrow).`, tx);
-    await notify(booking.buyerId, "payment", `Your payment for booking #${bookingId} is secured until completion.`, tx);
-  });
   } catch (err) {
     if (err.code === "P2002") return { ok: true, alreadyPaid: true };
     throw err;
@@ -79,6 +86,7 @@ const finalizeBookingPayment = async (bookingId, session) => {
 };
 
 const savePaymentMethodFromSetup = async (userId, paymentMethodId) => {
+  const stripe = await getStripeClient();
   if (!stripe || !paymentMethodId) return;
   const pm = await stripe.paymentMethods.retrieve(paymentMethodId);
   if (pm.type !== "card" || !pm.card) return;
@@ -100,10 +108,11 @@ const savePaymentMethodFromSetup = async (userId, paymentMethodId) => {
 };
 
 module.exports = {
-  stripe,
+  getStripeClient,
   isEnabled,
   ensureCustomer,
   pkrToStripeAmount,
   finalizeBookingPayment,
   savePaymentMethodFromSetup,
+  getEffectiveStripe,
 };

@@ -1,8 +1,11 @@
 const prisma = require("../config/db");
 const env = require("../config/env");
-const { stripe, isEnabled, pkrToStripeAmount } = require("./stripe.service");
+const { getStripeClient, isEnabled, pkrToStripeAmount, getEffectiveStripe } = require("./stripe.service");
 
-const connectEnabled = () => isEnabled() && env.stripe.connectEnabled;
+const connectEnabled = async () => {
+  const cfg = await getEffectiveStripe();
+  return Boolean(cfg?.connectEnabled && cfg?.secretKey);
+};
 
 const getSellerConnect = async (sellerId) => {
   const profile = await prisma.sellerProfile.findUnique({ where: { userId: sellerId } });
@@ -10,7 +13,9 @@ const getSellerConnect = async (sellerId) => {
 };
 
 const createOnboardingLink = async (sellerUser) => {
-  if (!connectEnabled()) throw new Error("STRIPE_CONNECT_DISABLED");
+  if (!(await connectEnabled())) throw new Error("STRIPE_CONNECT_DISABLED");
+  const stripe = await getStripeClient();
+  if (!stripe) throw new Error("STRIPE_NOT_CONFIGURED");
 
   const profile = await prisma.sellerProfile.findUnique({ where: { userId: sellerUser.id } });
   if (!profile) throw new Error("SELLER_PROFILE_REQUIRED");
@@ -43,6 +48,7 @@ const createOnboardingLink = async (sellerUser) => {
 };
 
 const refreshAccountFlags = async (accountId) => {
+  const stripe = await getStripeClient();
   if (!stripe || !accountId) return;
   const account = await stripe.accounts.retrieve(accountId);
   await prisma.sellerProfile.updateMany({
@@ -55,7 +61,7 @@ const refreshAccountFlags = async (accountId) => {
 };
 
 const transferSellerNet = async (booking, sellerNetPkr) => {
-  if (!connectEnabled()) return { skipped: true, reason: "connect_disabled" };
+  if (!(await connectEnabled())) return { skipped: true, reason: "connect_disabled" };
   if (booking.payment?.method !== "STRIPE") return { skipped: true, reason: "not_stripe_payment" };
 
   const profile = await prisma.sellerProfile.findUnique({ where: { userId: booking.sellerId } });
@@ -63,10 +69,14 @@ const transferSellerNet = async (booking, sellerNetPkr) => {
     return { skipped: true, reason: "seller_not_onboarded" };
   }
 
-  const amount = pkrToStripeAmount(sellerNetPkr);
+  const stripe = await getStripeClient();
+  const cfg = await getEffectiveStripe();
+  if (!stripe || !cfg) return { skipped: true, reason: "stripe_not_configured" };
+
+  const amount = await pkrToStripeAmount(sellerNetPkr);
   const transfer = await stripe.transfers.create({
     amount,
-    currency: env.stripe.currency,
+    currency: cfg.currency,
     destination: profile.stripeConnectAccountId,
     transfer_group: `booking_${booking.id}`,
     metadata: { bookingId: String(booking.id), sellerId: String(booking.sellerId) },

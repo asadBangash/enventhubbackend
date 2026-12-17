@@ -14,7 +14,7 @@ const {
 const stripeConnectStatus = asyncHandler(async (req, res) => {
   const profile = await getSellerConnect(req.user.id);
   sendSuccess(res, {
-    enabled: connectEnabled(),
+    enabled: await connectEnabled(),
     accountId: profile?.stripeConnectAccountId || null,
     detailsSubmitted: Boolean(profile?.stripeConnectDetailsSubmitted),
     payoutsEnabled: Boolean(profile?.stripeConnectPayoutsEnabled),
@@ -22,7 +22,7 @@ const stripeConnectStatus = asyncHandler(async (req, res) => {
 });
 
 const stripeConnectOnboard = asyncHandler(async (req, res) => {
-  if (!connectEnabled()) throw new AppError("Stripe Connect is not enabled on this platform.", 503);
+  if (!(await connectEnabled())) throw new AppError("Stripe Connect is not enabled on this platform.", 503);
   const link = await createOnboardingLink(req.user);
   sendSuccess(res, link, "Complete onboarding with Stripe.");
 });

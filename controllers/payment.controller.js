@@ -2,7 +2,6 @@ const prisma = require("../config/db");
 const env = require("../config/env");
 const AppError = require("../utils/AppError");
 const asyncHandler = require("../utils/asyncHandler");
-const parseId = require("../utils/parseId");
 const { sendSuccess } = require("../utils/apiResponse");
 const { toBooking } = require("../utils/serializers");
 const { bookingInclude } = require("../utils/includes");
@@ -10,12 +9,17 @@ const assertPayableBooking = require("../utils/assertPayableBooking");
 const { notify } = require("../services/notification.service");
 const { writeLedger } = require("../services/ledger.service");
 const {
-  stripe,
+  getStripeClient,
   isEnabled,
   ensureCustomer,
   pkrToStripeAmount,
   finalizeBookingPayment,
+  getEffectiveStripe,
 } = require("../services/stripe.service");
+const jazzcash = require("../services/jazzcash.service");
+const easypaisa = require("../services/easypaisa.service");
+const { connectEnabled } = require("../services/stripeConnect.service");
+const { isDemoEnabled } = require("../services/paymentSettings.service");
 
 const toPayment = (p) => ({
   id: p.id,
@@ -26,32 +30,32 @@ const toPayment = (p) => ({
   status: p.status,
 });
 
-const jazzcash = require("../services/jazzcash.service");
-const easypaisa = require("../services/easypaisa.service");
-const { connectEnabled } = require("../services/stripeConnect.service");
-
 // GET /api/payments/config
 const config = asyncHandler(async (req, res) => {
+  const stripeCfg = await getEffectiveStripe();
   sendSuccess(res, {
-    stripeEnabled: isEnabled(),
-    publishableKey: env.stripe.publishableKey,
-    currency: env.stripe.currency,
-    jazzcashEnabled: jazzcash.isEnabled(),
-    easypaisaEnabled: easypaisa.isEnabled(),
-    stripeConnectEnabled: connectEnabled(),
+    stripeEnabled: Boolean(stripeCfg),
+    publishableKey: stripeCfg?.publishableKey || "",
+    currency: stripeCfg?.currency || env.stripe.currency,
+    jazzcashEnabled: await jazzcash.isEnabled(),
+    easypaisaEnabled: await easypaisa.isEnabled(),
+    stripeConnectEnabled: await connectEnabled(),
+    demoEnabled: await isDemoEnabled(),
     pkrCheckout: true,
   });
 });
 
-// POST /api/payments/checkout  (buyer) — Stripe Checkout after completion
+// POST /api/payments/checkout  (buyer)
 const createCheckout = asyncHandler(async (req, res) => {
-  if (!isEnabled()) throw new AppError("Stripe is not configured. Add STRIPE_SECRET_KEY to .env.", 503);
+  const stripeCfg = await getEffectiveStripe();
+  if (!stripeCfg) throw new AppError("Stripe is not configured. Ask admin to enable it in Payment gateways.", 503);
 
   const { bookingId } = req.body;
   const booking = await assertPayableBooking(bookingId, req.user.id);
   const customerId = await ensureCustomer(req.user);
+  const stripe = await getStripeClient();
 
-  const amount = pkrToStripeAmount(booking.amount);
+  const amount = await pkrToStripeAmount(booking.amount);
   const session = await stripe.checkout.sessions.create({
     mode: "payment",
     customer: customerId,
@@ -61,7 +65,7 @@ const createCheckout = asyncHandler(async (req, res) => {
       {
         quantity: 1,
         price_data: {
-          currency: env.stripe.currency,
+          currency: stripeCfg.currency,
           unit_amount: amount,
           product_data: {
             name: booking.listing?.title || `Booking #${booking.id}`,
@@ -82,11 +86,12 @@ const createCheckout = asyncHandler(async (req, res) => {
   sendSuccess(res, { url: session.url, sessionId: session.id }, "Redirect to Stripe to complete payment.");
 });
 
-// POST /api/payments/confirm-session  (buyer) — dev/local without webhooks
+// POST /api/payments/confirm-session  (buyer)
 const confirmSession = asyncHandler(async (req, res) => {
-  if (!isEnabled()) throw new AppError("Stripe is not configured.", 503);
+  if (!(await isEnabled())) throw new AppError("Stripe is not configured.", 503);
   const { sessionId, bookingId } = req.body;
   const booking = await assertPayableBooking(bookingId, req.user.id);
+  const stripe = await getStripeClient();
 
   const session = await stripe.checkout.sessions.retrieve(sessionId);
   if (session.metadata?.bookingId !== String(booking.id)) {
@@ -101,13 +106,10 @@ const confirmSession = asyncHandler(async (req, res) => {
   sendSuccess(res, { booking: toBooking(fresh, "buyer") }, "Payment confirmed.");
 });
 
-// POST /api/payments (buyer) — demo fallback when Stripe keys are absent
+// POST /api/payments (buyer) — demo / test payment (admin-controlled)
 const createDemo = asyncHandler(async (req, res) => {
-  if (env.nodeEnv === "production") {
-    throw new AppError("Demo payments are disabled in production. Use Stripe, JazzCash, or EasyPaisa.", 503);
-  }
-  if (isEnabled()) {
-    throw new AppError("Use Stripe checkout for payments.", 400);
+  if (!(await isDemoEnabled())) {
+    throw new AppError("Demo payments are disabled. Use a configured gateway or ask admin to enable demo mode.", 503);
   }
 
   const { bookingId, idempotencyKey } = req.body;
@@ -146,8 +148,8 @@ const createDemo = asyncHandler(async (req, res) => {
       reference: idempotencyKey,
       meta: { escrow: true, demo: true },
     });
-    await notify(booking.sellerId, "payment", `Payment received for booking #${bookingId}.`, tx);
-    await notify(booking.buyerId, "payment", `Payment recorded for booking #${bookingId}.`, tx);
+    await notify(booking.sellerId, "payment", `Demo payment received for booking #${bookingId}.`, tx);
+    await notify(booking.buyerId, "payment", `Demo payment recorded for booking #${bookingId}.`, tx);
 
     const fresh = await tx.booking.findUnique({ where: { id: bookingId }, include: bookingInclude });
     return { payment, booking: fresh };
@@ -156,19 +158,21 @@ const createDemo = asyncHandler(async (req, res) => {
   sendSuccess(
     res,
     { payment: toPayment(result.payment), booking: toBooking(result.booking, "buyer") },
-    "Demo payment successful. Commission recorded.",
+    "Demo payment recorded (escrow held until event completion).",
     201
   );
 });
 
 // Stripe webhook handler (mounted with raw body)
 const handleWebhook = async (req, res) => {
+  const stripe = await getStripeClient();
+  const stripeCfg = await getEffectiveStripe();
   if (!stripe) return res.status(503).send("Stripe not configured");
   const sig = req.headers["stripe-signature"];
   let event;
   try {
-    event = env.stripe.webhookSecret
-      ? stripe.webhooks.constructEvent(req.body, sig, env.stripe.webhookSecret)
+    event = stripeCfg?.webhookSecret
+      ? stripe.webhooks.constructEvent(req.body, sig, stripeCfg.webhookSecret)
       : JSON.parse(req.body.toString());
   } catch (err) {
     return res.status(400).send(`Webhook Error: ${err.message}`);
