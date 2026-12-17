@@ -3,10 +3,14 @@ const env = require("../config/env");
 
 const PAYMENT_SETTINGS_KEY = "payment_gateway_settings";
 
+const PLACEHOLDER_KEY = (value) =>
+  typeof value === "string" &&
+  (value.includes("placeholder") || value.includes("replace_me") || value === "sk_test_" || value === "pk_test_");
+
 const DEFAULT_SETTINGS = {
   demoEnabled: true,
   stripe: {
-    enabled: false,
+    enabled: true,
     publishableKey: "",
     secretKey: "",
     webhookSecret: "",
@@ -14,7 +18,7 @@ const DEFAULT_SETTINGS = {
     connectEnabled: false,
   },
   jazzcash: {
-    enabled: true,
+    enabled: false,
     sandbox: true,
     merchantId: "MC00000",
     password: "sandbox_pp_password",
@@ -24,7 +28,7 @@ const DEFAULT_SETTINGS = {
     defaultMobile: "03001234567",
   },
   easypaisa: {
-    enabled: true,
+    enabled: false,
     sandbox: true,
     storeId: "00000",
     hashKey: "0123456789ABCDEF",
@@ -118,10 +122,15 @@ async function getEffectiveStripe() {
   const s = await getSettings();
   const db = s.stripe;
   const fromEnv = envFallbackStripe();
-  const publishableKey = db.publishableKey || fromEnv.publishableKey;
-  const secretKey = db.secretKey || fromEnv.secretKey;
-  const toggledOn = db.enabled || fromEnv.enabled;
-  const hasKeys = Boolean(publishableKey && secretKey);
+  let publishableKey = db.publishableKey || fromEnv.publishableKey;
+  let secretKey = db.secretKey || fromEnv.secretKey;
+  if (PLACEHOLDER_KEY(secretKey)) secretKey = fromEnv.secretKey && !PLACEHOLDER_KEY(fromEnv.secretKey) ? fromEnv.secretKey : "";
+  if (PLACEHOLDER_KEY(publishableKey)) {
+    publishableKey =
+      fromEnv.publishableKey && !PLACEHOLDER_KEY(fromEnv.publishableKey) ? fromEnv.publishableKey : "";
+  }
+  const hasKeys = Boolean(publishableKey && secretKey && !PLACEHOLDER_KEY(secretKey));
+  const toggledOn = db.enabled || fromEnv.enabled || (s.demoEnabled && hasKeys);
   if (!toggledOn || !hasKeys) return null;
   return {
     enabled: true,

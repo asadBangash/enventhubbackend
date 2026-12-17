@@ -33,6 +33,7 @@ const toPayment = (p) => ({
 // GET /api/payments/config
 const config = asyncHandler(async (req, res) => {
   const stripeCfg = await getEffectiveStripe();
+  const demoOn = await isDemoEnabled();
   sendSuccess(res, {
     stripeEnabled: Boolean(stripeCfg),
     publishableKey: stripeCfg?.publishableKey || "",
@@ -40,7 +41,10 @@ const config = asyncHandler(async (req, res) => {
     jazzcashEnabled: await jazzcash.isEnabled(),
     easypaisaEnabled: await easypaisa.isEnabled(),
     stripeConnectEnabled: await connectEnabled(),
-    demoEnabled: await isDemoEnabled(),
+    demoEnabled: demoOn,
+    /** Demo / test checkout uses real Stripe Checkout (test cards), not a fake DB payment. */
+    demoUsesStripe: demoOn && Boolean(stripeCfg),
+    stripeTestCardHint: "4242 4242 4242 4242 · any future expiry · any CVC",
     pkrCheckout: true,
   });
 });
