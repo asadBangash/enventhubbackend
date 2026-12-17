@@ -5,8 +5,10 @@ const DEFAULT_KEY = "commission_rate_default";
 const CATEGORY_KEY = "commission_rates_by_category";
 
 const parseRate = (raw, fallback) => {
-  const n = Number(raw);
-  if (!Number.isFinite(n) || n < 0 || n > 1) return fallback;
+  let n = Number(raw);
+  if (!Number.isFinite(n) || n < 0) return fallback;
+  if (n > 1) n /= 100;
+  if (n > 1) return fallback;
   return n;
 };
 
@@ -48,6 +50,20 @@ async function calculateCommission(booking, tx = prisma) {
   return { rate, amount, sellerNet };
 }
 
+async function ensureCommissionForBooking(booking, tx = prisma) {
+  const existing = await tx.commission.findUnique({ where: { bookingId: booking.id } });
+  if (existing) return existing;
+  const calc = await calculateCommission(booking, tx);
+  return tx.commission.create({
+    data: {
+      bookingId: booking.id,
+      rate: calc.rate,
+      amount: calc.amount,
+      sellerNet: calc.sellerNet,
+    },
+  });
+}
+
 async function setDefaultRate(rate, tx = prisma) {
   const value = String(parseRate(rate, env.commissionRate));
   return tx.platformSetting.upsert({
@@ -70,6 +86,7 @@ module.exports = {
   getCategoryRates,
   getCommissionRateForBooking,
   calculateCommission,
+  ensureCommissionForBooking,
   setDefaultRate,
   setCategoryRates,
   DEFAULT_KEY,

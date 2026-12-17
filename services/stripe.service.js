@@ -4,6 +4,7 @@ const prisma = require("../config/db");
 const { notify } = require("./notification.service");
 const { writeLedger } = require("./ledger.service");
 const { getEffectiveStripe } = require("./paymentSettings.service");
+const { ensureCommissionForBooking } = require("./commission.service");
 
 const getStripeClient = async () => {
   const cfg = await getEffectiveStripe();
@@ -73,6 +74,8 @@ const finalizeBookingPayment = async (bookingId, session) => {
         reference: key,
         meta: { escrow: true },
       });
+
+      await ensureCommissionForBooking(booking, tx);
 
       await notify(booking.sellerId, "payment", `Customer paid for booking #${bookingId} (held in escrow).`, tx);
       await notify(booking.buyerId, "payment", `Your payment for booking #${bookingId} is secured until completion.`, tx);

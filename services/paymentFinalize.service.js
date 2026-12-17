@@ -2,6 +2,7 @@ const prisma = require("../config/db");
 const { bookingInclude } = require("../utils/includes");
 const { notify } = require("./notification.service");
 const { writeLedger } = require("./ledger.service");
+const { ensureCommissionForBooking } = require("./commission.service");
 
 /**
  * Record a successful gateway payment (JazzCash / EasyPaisa / demo).
@@ -74,6 +75,8 @@ const finalizeGatewayPayment = async ({
         `Your payment for booking #${bookingId} is secured until you confirm event completion.`,
         tx
       );
+
+      await ensureCommissionForBooking(booking, tx);
     });
   } catch (err) {
     if (err.code === "P2002") return { ok: true, alreadyPaid: true };

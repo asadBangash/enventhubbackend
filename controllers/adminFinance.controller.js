@@ -93,6 +93,18 @@ const listPayments = asyncHandler(async (req, res) => {
 const listCommissions = asyncHandler(async (req, res) => {
   const { page, pageSize, skip, take } = getPagination(req.query, 20);
 
+  const missing = await prisma.booking.findMany({
+    where: { payment: { status: "PAID" }, commission: null },
+    take: 100,
+  });
+  for (const booking of missing) {
+    try {
+      await ensureCommissionForBooking(booking);
+    } catch (err) {
+      console.error("Commission backfill failed for booking", booking.id, err.message);
+    }
+  }
+
   const [rows, total, sums] = await Promise.all([
     prisma.commission.findMany({
       include: { booking: { include: { seller: sellerSelect } } },
@@ -205,6 +217,7 @@ const {
   getCategoryRates,
   setDefaultRate,
   setCategoryRates,
+  ensureCommissionForBooking,
 } = require("../services/commission.service");
 
 const getCommissionSettings = asyncHandler(async (req, res) => {
