@@ -9,9 +9,12 @@ const {
   forgotPasswordSchema,
   resetPasswordSchema,
 } = require("../validators/auth.validator");
+const { googleAuthSchema } = require("../validators/user.validator");
 
 const router = express.Router();
 
+router.get("/config", controller.config);
+router.post("/google", authLimiter, validate(googleAuthSchema), controller.googleLogin);
 router.post("/register", authLimiter, validate(registerSchema), controller.register);
 router.post("/login", authLimiter, validate(loginSchema), controller.login);
 router.post("/forgot-password", authLimiter, validate(forgotPasswordSchema), controller.forgotPassword);

@@ -12,9 +12,14 @@ const getMe = asyncHandler(async (req, res) => {
 
 // PATCH /api/users/me
 const updateMe = asyncHandler(async (req, res) => {
+  const allowed = ["name", "phone", "city", "avatarUrl", "organizationName"];
+  const data = {};
+  allowed.forEach((key) => {
+    if (req.body[key] !== undefined) data[key] = req.body[key];
+  });
   const user = await prisma.user.update({
     where: { id: req.user.id },
-    data: req.body,
+    data,
     include: { sellerProfile: true },
   });
   sendSuccess(res, toPublicUser(user), "Profile updated successfully.");
@@ -23,8 +28,12 @@ const updateMe = asyncHandler(async (req, res) => {
 // PATCH /api/users/me/password
 const changePassword = asyncHandler(async (req, res) => {
   const { currentPassword, newPassword } = req.body;
+  const fresh = await prisma.user.findUnique({ where: { id: req.user.id } });
+  if (!fresh?.passwordHash) {
+    throw new AppError("Password login is not set for this account. Use Google sign-in.", 400);
+  }
 
-  const ok = await bcrypt.compare(currentPassword, req.user.passwordHash);
+  const ok = await bcrypt.compare(currentPassword, fresh.passwordHash);
   if (!ok) throw new AppError("Current password is incorrect.", 400);
 
   const passwordHash = await bcrypt.hash(newPassword, 12);

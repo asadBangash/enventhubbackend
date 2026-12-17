@@ -47,6 +47,9 @@ module.exports = {
     defaultMobile: process.env.JAZZCASH_DEFAULT_MOBILE || "",
     sandbox: process.env.JAZZCASH_SANDBOX !== "false",
   },
+  google: {
+    clientId: process.env.GOOGLE_CLIENT_ID || "",
+  },
   easypaisa: {
     storeId: process.env.EASYPAISA_STORE_ID || "",
     hashKey: process.env.EASYPAISA_HASH_KEY || "",

@@ -72,7 +72,10 @@ const login = asyncHandler(async (req, res) => {
   });
 
   // Same message for wrong email or wrong password, so attackers learn nothing
-  const passwordOk = user && (await bcrypt.compare(password, user.passwordHash));
+  if (!user?.passwordHash) {
+    throw new AppError("This account uses Google sign-in. Continue with Google.", 401);
+  }
+  const passwordOk = await bcrypt.compare(password, user.passwordHash);
   if (!passwordOk) throw new AppError("Invalid email or password.", 401);
 
   if (user.status !== "active") {
@@ -151,4 +154,25 @@ const resetPassword = asyncHandler(async (req, res) => {
   sendSuccess(res, null, "Password reset. You can log in now.");
 });
 
-module.exports = { register, login, me, logout, forgotPassword, resetPassword };
+const googleAuth = require("../services/googleAuth.service");
+
+const config = asyncHandler(async (req, res) => {
+  sendSuccess(res, {
+    googleEnabled: googleAuth.isEnabled(),
+    googleClientId: require("../config/env").google.clientId || "",
+  });
+});
+
+const googleLogin = asyncHandler(async (req, res) => {
+  const { credential, role } = req.body;
+  const profile = await googleAuth.verifyGoogleCredential(credential);
+  if (!profile.emailVerified) throw new AppError("Google email is not verified.", 400);
+  const user = await googleAuth.findOrCreateUser(profile, role || "buyer");
+  if (role && user.role !== role) {
+    throw new AppError(`This Google account is registered as ${user.role}, not ${role}.`, 403);
+  }
+  setAuthCookie(res, signToken(user));
+  sendSuccess(res, toPublicUser(user), "Signed in with Google.");
+});
+
+module.exports = { register, login, me, logout, forgotPassword, resetPassword, config, googleLogin };
