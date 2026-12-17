@@ -110,6 +110,18 @@ const savePaymentMethodFromSetup = async (userId, paymentMethodId) => {
 /** Stripe API 2026+: use allowed_payment_method_types instead of payment_method_types. */
 const cardCheckoutMethods = () => ({ allowed_payment_method_types: ["card"] });
 
+/** Escrow uses manual capture; session.payment_status may stay unpaid while PI is requires_capture. */
+const isCheckoutSessionFulfilled = async (stripe, session) => {
+  if (session.payment_status === "paid") return true;
+  if (session.status !== "complete") return false;
+  let pi = session.payment_intent;
+  if (!pi) return false;
+  if (typeof pi === "string") {
+    pi = await stripe.paymentIntents.retrieve(pi);
+  }
+  return ["succeeded", "requires_capture", "processing"].includes(pi.status);
+};
+
 module.exports = {
   getStripeClient,
   isEnabled,
@@ -119,4 +131,5 @@ module.exports = {
   savePaymentMethodFromSetup,
   getEffectiveStripe,
   cardCheckoutMethods,
+  isCheckoutSessionFulfilled,
 };

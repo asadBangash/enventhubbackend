@@ -17,6 +17,7 @@ const {
   finalizeBookingPayment,
   getEffectiveStripe,
   cardCheckoutMethods,
+  isCheckoutSessionFulfilled,
 } = require("../services/stripe.service");
 const jazzcash = require("../services/jazzcash.service");
 const easypaisa = require("../services/easypaisa.service");
@@ -103,19 +104,25 @@ const createCheckout = asyncHandler(async (req, res) => {
 const confirmSession = asyncHandler(async (req, res) => {
   if (!(await isEnabled())) throw new AppError("Stripe is not configured.", 503);
   const { sessionId, bookingId } = req.body;
-  const booking = await assertPayableBooking(bookingId, req.user.id);
+  const existing = await prisma.booking.findUnique({ where: { id: bookingId }, include: bookingInclude });
+  if (!existing || existing.buyerId !== req.user.id) throw new AppError("Booking not found.", 404);
+  if (existing.payment?.status === "PAID") {
+    return sendSuccess(res, { booking: toBooking(existing, "buyer") }, "Payment already confirmed.");
+  }
+
+  await assertPayableBooking(bookingId, req.user.id);
   const stripe = await getStripeClient();
 
-  const session = await stripe.checkout.sessions.retrieve(sessionId);
-  if (session.metadata?.bookingId !== String(booking.id)) {
+  const session = await stripe.checkout.sessions.retrieve(sessionId, { expand: ["payment_intent"] });
+  if (session.metadata?.bookingId !== String(bookingId)) {
     throw new AppError("This checkout session does not match the booking.", 400);
   }
-  if (session.payment_status !== "paid") {
+  if (!(await isCheckoutSessionFulfilled(stripe, session))) {
     throw new AppError("Payment is not completed yet.", 409);
   }
 
-  await finalizeBookingPayment(booking.id, session);
-  const fresh = await prisma.booking.findUnique({ where: { id: booking.id }, include: bookingInclude });
+  await finalizeBookingPayment(bookingId, session);
+  const fresh = await prisma.booking.findUnique({ where: { id: bookingId }, include: bookingInclude });
   sendSuccess(res, { booking: toBooking(fresh, "buyer") }, "Payment confirmed.");
 });
 

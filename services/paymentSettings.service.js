@@ -223,6 +223,10 @@ async function getPublicAdminSettings() {
     stripeConnectEnabled: Boolean(stripe?.connectEnabled),
     stripeKeysMissing: Boolean(s.demoEnabled || s.stripe.enabled) && !stripe,
     stripeKeysInDb,
+    jazzcashToggle: Boolean(s.jazzcash.enabled),
+    easypaisaToggle: Boolean(s.easypaisa.enabled),
+    jazzcashNeedsCredentials: Boolean(s.jazzcash.enabled) && !jazzcashCfg,
+    easypaisaNeedsCredentials: Boolean(s.easypaisa.enabled) && !easypaisaCfg,
     settings: {
       demoEnabled: s.demoEnabled,
       stripe: {
@@ -270,8 +274,6 @@ async function saveSettings(patch, adminId) {
   const current = await getSettings();
   const next = deepMerge(current, patch);
 
-  if (JAZZCASH_PLACEHOLDER(next.jazzcash)) next.jazzcash.enabled = false;
-  if (EASYPAISA_PLACEHOLDER(next.easypaisa)) next.easypaisa.enabled = false;
   if (next.demoEnabled && next.stripe.publishableKey && next.stripe.secretKey && !PLACEHOLDER_KEY(next.stripe.secretKey)) {
     next.stripe.enabled = true;
   }
