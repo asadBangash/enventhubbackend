@@ -244,6 +244,17 @@ const updatePaymentSettings = asyncHandler(async (req, res) => {
   sendSuccess(res, await getPublicAdminSettings(), "Payment gateway settings saved.");
 });
 
+const oauthSettings = require("../services/oauthSettings.service");
+
+const getOauthSettings = asyncHandler(async (req, res) => {
+  sendSuccess(res, await oauthSettings.getPublicOAuthSettings());
+});
+
+const updateOauthSettings = asyncHandler(async (req, res) => {
+  const data = await oauthSettings.saveOAuthSettings(req.body, req.user.id);
+  sendSuccess(res, data, "Sign-in settings saved.");
+});
+
 module.exports = {
   listBookings,
   listPayments,
@@ -253,5 +264,7 @@ module.exports = {
   updateCommissionSettings,
   getPaymentSettings,
   updatePaymentSettings,
+  getOauthSettings,
+  updateOauthSettings,
   DEFAULT_SETTINGS,
 };

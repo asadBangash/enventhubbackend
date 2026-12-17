@@ -2,17 +2,16 @@ const { OAuth2Client } = require("google-auth-library");
 const crypto = require("crypto");
 const bcrypt = require("bcryptjs");
 const prisma = require("../config/db");
-const env = require("../config/env");
+const { getGoogleClientId, isGoogleEnabled } = require("./oauthSettings.service");
 const AppError = require("../utils/AppError");
 
-const isEnabled = () => Boolean(env.google.clientId);
-
 const verifyGoogleCredential = async (credential) => {
-  if (!isEnabled()) throw new AppError("Google sign-in is not configured on the server.", 503);
-  const client = new OAuth2Client(env.google.clientId);
+  if (!(await isGoogleEnabled())) throw new AppError("Google sign-in is not configured on the server.", 503);
+  const clientId = await getGoogleClientId();
+  const client = new OAuth2Client(clientId);
   const ticket = await client.verifyIdToken({
     idToken: credential,
-    audience: env.google.clientId,
+    audience: clientId,
   });
   const payload = ticket.getPayload();
   if (!payload?.email) throw new AppError("Google account has no email.", 400);
@@ -68,4 +67,4 @@ const findOrCreateUser = async (profile, role = "buyer") => {
   return user;
 };
 
-module.exports = { isEnabled, verifyGoogleCredential, findOrCreateUser };
+module.exports = { isEnabled: isGoogleEnabled, verifyGoogleCredential, findOrCreateUser };

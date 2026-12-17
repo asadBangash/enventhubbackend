@@ -6,6 +6,7 @@ const { sendSuccess } = require("../utils/apiResponse");
 const { toBooking } = require("../utils/serializers");
 const { bookingInclude } = require("../utils/includes");
 const assertPayableBooking = require("../utils/assertPayableBooking");
+const { abandonInProgressPayment } = assertPayableBooking;
 const { notify } = require("../services/notification.service");
 const { writeLedger } = require("../services/ledger.service");
 const {
@@ -44,9 +45,16 @@ const config = asyncHandler(async (req, res) => {
     demoEnabled: demoOn,
     /** Demo / test checkout uses real Stripe Checkout (test cards), not a fake DB payment. */
     demoUsesStripe: demoOn && Boolean(stripeCfg),
+    stripeKeysMissing: demoOn && !stripeCfg,
     stripeTestCardHint: "4242 4242 4242 4242 · any future expiry · any CVC",
     pkrCheckout: true,
   });
+});
+
+const abandonPayment = asyncHandler(async (req, res) => {
+  const { bookingId } = req.body;
+  const released = await abandonInProgressPayment(Number(bookingId), req.user.id);
+  sendSuccess(res, { released }, released ? "Payment attempt cancelled. You can pay again." : "Nothing to cancel.");
 });
 
 // POST /api/payments/checkout  (buyer)
@@ -216,6 +224,7 @@ module.exports = {
   createCheckout,
   confirmSession,
   createDemo,
+  abandonPayment,
   handleWebhook,
   toPayment,
 };

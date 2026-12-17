@@ -45,6 +45,14 @@ router.post(
   controller.confirmSession
 );
 
+router.post(
+  "/abandon",
+  authenticate,
+  authorize("buyer"),
+  validate(checkoutPaymentSchema),
+  controller.abandonPayment
+);
+
 router.post("/", authenticate, authorize("buyer"), validate(createPaymentSchema), controller.createDemo);
 
 module.exports = router;

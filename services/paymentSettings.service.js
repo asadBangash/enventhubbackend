@@ -7,6 +7,15 @@ const PLACEHOLDER_KEY = (value) =>
   typeof value === "string" &&
   (value.includes("placeholder") || value.includes("replace_me") || value === "sk_test_" || value === "pk_test_");
 
+const JAZZCASH_PLACEHOLDER = (cfg) =>
+  !cfg?.merchantId ||
+  cfg.merchantId === "MC00000" ||
+  cfg.password === "sandbox_pp_password" ||
+  cfg.integritySalt === "sandbox_integrity_salt";
+
+const EASYPAISA_PLACEHOLDER = (cfg) =>
+  !cfg?.storeId || cfg.storeId === "00000" || cfg.hashKey === "0123456789ABCDEF";
+
 const DEFAULT_SETTINGS = {
   demoEnabled: true,
   stripe: {
@@ -159,6 +168,7 @@ async function getEffectiveJazzcash() {
     defaultMobile: db.defaultMobile || fromEnv.defaultMobile,
   };
   if (!cfg.merchantId || !cfg.password || !cfg.integritySalt) return null;
+  if (JAZZCASH_PLACEHOLDER(cfg)) return null;
   return cfg;
 }
 
@@ -177,6 +187,7 @@ async function getEffectiveEasypaisa() {
     defaultMobile: db.defaultMobile || fromEnv.defaultMobile,
   };
   if (!cfg.storeId || !cfg.hashKey) return null;
+  if (EASYPAISA_PLACEHOLDER(cfg)) return null;
   return cfg;
 }
 
@@ -198,12 +209,20 @@ async function getPublicAdminSettings() {
     getEffectiveJazzcash(),
     getEffectiveEasypaisa(),
   ]);
+  const stripeKeysInDb = Boolean(
+    s.stripe.publishableKey &&
+      s.stripe.secretKey &&
+      !PLACEHOLDER_KEY(s.stripe.secretKey) &&
+      !String(s.stripe.secretKey).includes("*"),
+  );
   return {
     demoEnabled: s.demoEnabled,
     stripeEnabled: Boolean(stripe),
     jazzcashEnabled: Boolean(jazzcashCfg),
     easypaisaEnabled: Boolean(easypaisaCfg),
     stripeConnectEnabled: Boolean(stripe?.connectEnabled),
+    stripeKeysMissing: Boolean(s.demoEnabled || s.stripe.enabled) && !stripe,
+    stripeKeysInDb,
     settings: {
       demoEnabled: s.demoEnabled,
       stripe: {
@@ -250,6 +269,12 @@ const SECRET_PATHS = [
 async function saveSettings(patch, adminId) {
   const current = await getSettings();
   const next = deepMerge(current, patch);
+
+  if (JAZZCASH_PLACEHOLDER(next.jazzcash)) next.jazzcash.enabled = false;
+  if (EASYPAISA_PLACEHOLDER(next.easypaisa)) next.easypaisa.enabled = false;
+  if (next.demoEnabled && next.stripe.publishableKey && next.stripe.secretKey && !PLACEHOLDER_KEY(next.stripe.secretKey)) {
+    next.stripe.enabled = true;
+  }
 
   SECRET_PATHS.forEach(([group, field]) => {
     const val = patch?.[group]?.[field];

@@ -156,10 +156,13 @@ const resetPassword = asyncHandler(async (req, res) => {
 
 const googleAuth = require("../services/googleAuth.service");
 
+const oauthSettings = require("../services/oauthSettings.service");
+
 const config = asyncHandler(async (req, res) => {
+  const googleClientId = await oauthSettings.getGoogleClientId();
   sendSuccess(res, {
-    googleEnabled: googleAuth.isEnabled(),
-    googleClientId: require("../config/env").google.clientId || "",
+    googleEnabled: Boolean(googleClientId),
+    googleClientId: googleClientId || "",
   });
 });
 
