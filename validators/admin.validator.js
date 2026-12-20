@@ -71,6 +71,14 @@ const adminUpdatePaymentSchema = z
   })
   .refine((d) => Object.keys(d).length > 0, { message: "No fields to update." });
 
+const adminUpdateOauthSchema = z.object({
+  googleClientId: z
+    .string()
+    .trim()
+    .min(10, "Client ID is required.")
+    .refine((v) => v.includes(".apps.googleusercontent.com"), "Use a valid Google OAuth Web client ID."),
+});
+
 const adminUpdateCommissionSchema = z
   .object({
     rate: z.coerce.number().min(0).max(1).optional(),
@@ -92,4 +100,5 @@ module.exports = {
   adminUpdateBookingSchema,
   adminUpdatePaymentSchema,
   adminUpdateCommissionSchema,
+  adminUpdateOauthSchema,
 };

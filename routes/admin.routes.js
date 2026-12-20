@@ -25,6 +25,7 @@ const {
   adminUpdateBookingSchema,
   adminUpdatePaymentSchema,
   adminUpdateCommissionSchema,
+  adminUpdateOauthSchema,
 } = require("../validators/admin.validator");
 
 const router = express.Router();
@@ -93,7 +94,7 @@ router.patch("/commission-settings", finance.updateCommissionSettings);
 router.get("/payment-settings", finance.getPaymentSettings);
 router.patch("/payment-settings", finance.updatePaymentSettings);
 router.get("/oauth-settings", finance.getOauthSettings);
-router.patch("/oauth-settings", finance.updateOauthSettings);
+router.patch("/oauth-settings", validate(adminUpdateOauthSchema), finance.updateOauthSettings);
 router.get("/reports", finance.reports);
 router.get("/payouts", payouts.listAdmin);
 router.patch("/payouts/:id", payouts.updateAdmin);

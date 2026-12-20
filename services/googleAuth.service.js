@@ -27,7 +27,7 @@ const verifyGoogleCredential = async (credential) => {
 const findOrCreateUser = async (profile, role = "buyer") => {
   let user =
     (await prisma.user.findFirst({
-      where: { OR: [{ googleId: profile.googleId }, { email: profile.email }] },
+      where: { deletedAt: null, OR: [{ googleId: profile.googleId }, { email: profile.email }] },
       include: { sellerProfile: true },
     })) || null;
 
