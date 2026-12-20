@@ -22,4 +22,5 @@ router.use("/verification", require("./verification.routes"));
 router.use("/disputes", require("./dispute.routes"));
 router.use("/sellers", require("./publicSeller.routes"));
 router.use("/buyer", require("./buyer.routes"));
+router.use("/uploads", require("./upload.routes"));
 module.exports = router;

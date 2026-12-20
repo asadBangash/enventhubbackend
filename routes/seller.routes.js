@@ -20,6 +20,8 @@ router.use(authenticate, authorize("seller"));
 
 router.get("/profile", controller.getProfile);
 router.patch("/profile", validate(updateSellerProfileSchema), controller.updateProfile);
+router.post("/profile/logo", uploadImage("avatars"), controller.uploadLogo);
+router.post("/profile/avatar", uploadImage("avatars"), controller.uploadAvatar);
 
 router.get("/stats", stats.stats);
 router.get("/earnings", stats.earnings);

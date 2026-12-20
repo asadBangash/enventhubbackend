@@ -40,4 +40,21 @@ const updateProfile = asyncHandler(async (req, res) => {
   sendSuccess(res, toSellerProfile(updated), "Profile updated successfully.");
 });
 
-module.exports = { getProfile, updateProfile };
+const uploadLogo = asyncHandler(async (req, res) => {
+  if (!req.user.sellerProfile) throw new AppError("Seller profile not found.", 404);
+  await prisma.sellerProfile.update({
+    where: { userId: req.user.id },
+    data: { logoUrl: req.fileUrl },
+  });
+  sendSuccess(res, { logoUrl: req.fileUrl }, "Business logo updated.", 201);
+});
+
+const uploadAvatar = asyncHandler(async (req, res) => {
+  await prisma.user.update({
+    where: { id: req.user.id },
+    data: { avatarUrl: req.fileUrl },
+  });
+  sendSuccess(res, { avatarUrl: req.fileUrl }, "Profile photo updated.", 201);
+});
+
+module.exports = { getProfile, updateProfile, uploadLogo, uploadAvatar };

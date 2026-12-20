@@ -77,4 +77,55 @@ const getAvailability = asyncHandler(async (req, res) => {
   sendSuccess(res, await getMonthSlots(user.id, req.query.month));
 });
 
-module.exports = { getProfile, getAvailability };
+// GET /api/sellers/featured/list?limit=6
+const listFeatured = asyncHandler(async (req, res) => {
+  const take = Math.min(Math.max(Number(req.query.limit) || 6, 1), 12);
+  const rows = await prisma.sellerProfile.findMany({
+    where: {
+      isVerified: true,
+      user: { status: "active", deletedAt: null, role: "seller" },
+    },
+    include: {
+      user: { select: { id: true, name: true, avatarUrl: true } },
+      primaryCategory: { select: { name: true } },
+    },
+    orderBy: [{ profileViews: "desc" }, { createdAt: "desc" }],
+    take,
+  });
+
+  const sellerIds = rows.map((r) => r.userId);
+  const [ratings, bookings] = await Promise.all([
+    prisma.review.groupBy({
+      by: ["sellerId"],
+      where: { sellerId: { in: sellerIds }, status: "PUBLISHED" },
+      _avg: { rating: true },
+      _count: { _all: true },
+    }),
+    prisma.booking.groupBy({
+      by: ["sellerId"],
+      where: { sellerId: { in: sellerIds }, status: "COMPLETED", deletedAt: null },
+      _count: { _all: true },
+    }),
+  ]);
+  const ratingOf = Object.fromEntries(ratings.map((r) => [r.sellerId, r]));
+  const bookingOf = Object.fromEntries(bookings.map((b) => [b.sellerId, b._count._all]));
+
+  sendSuccess(
+    res,
+    rows.map((p) => {
+      const r = ratingOf[p.userId];
+      return {
+        id: p.userId,
+        name: p.businessName || p.user.name,
+        specialty: p.primaryCategory?.name || "Event services",
+        location: p.location,
+        logoUrl: p.logoUrl || p.user.avatarUrl,
+        rating: r?._avg.rating ? Math.round(r._avg.rating * 10) / 10 : null,
+        reviewCount: r?._count._all || 0,
+        completedEvents: bookingOf[p.userId] || 0,
+      };
+    })
+  );
+});
+
+module.exports = { getProfile, getAvailability, listFeatured };
