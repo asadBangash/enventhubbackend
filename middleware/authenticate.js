@@ -20,7 +20,7 @@ module.exports = asyncHandler(async (req, res, next) => {
     include: { sellerProfile: true },
   });
 
-  if (!user) throw new AppError("Account not found.", 401);
+  if (!user || user.deletedAt) throw new AppError("Account not found.", 401);
   if (user.status !== "active") throw new AppError("This account is suspended.", 403);
 
   req.user = user;

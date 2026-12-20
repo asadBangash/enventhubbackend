@@ -10,7 +10,7 @@ const { getMonthSlots } = require("../services/availability.service");
 const findSeller = async (idParam) => {
   const id = parseId(idParam, "Provider not found.");
   const user = await prisma.user.findFirst({
-    where: { id, role: "seller", status: "active" },
+    where: { id, role: "seller", status: "active", deletedAt: null },
     include: { sellerProfile: true },
   });
   if (!user || !user.sellerProfile) throw new AppError("Provider not found.", 404);
@@ -28,7 +28,7 @@ const getProfile = asyncHandler(async (req, res) => {
 
   const [listings, portfolio, rating] = await Promise.all([
     prisma.listing.findMany({
-      where: { sellerId: user.id, status: "APPROVED" },
+      where: { sellerId: user.id, status: "APPROVED", deletedAt: null },
       include: listingInclude,
       orderBy: { createdAt: "desc" },
       take: 20,

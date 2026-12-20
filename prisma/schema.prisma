@@ -126,6 +126,7 @@ model User {
   organizationName String?
   role             Role       @default(buyer)
   status           UserStatus @default(active)
+  deletedAt        DateTime?
   createdAt        DateTime   @default(now())
   updatedAt        DateTime   @updatedAt
 
@@ -221,6 +222,7 @@ model Listing {
   status      ListingStatus @default(DRAFT)
   isFeatured  Boolean       @default(false)
   views       Int           @default(0)
+  deletedAt   DateTime?
   createdAt   DateTime      @default(now())
   updatedAt   DateTime      @updatedAt
 
@@ -408,6 +410,7 @@ model Booking {
   awaitingBuyerConfirmation Boolean @default(false)
   buyerConfirmedAt DateTime?
   rejectedReason String?   @db.Text
+  deletedAt DateTime?
   createdAt DateTime      @default(now())
   updatedAt DateTime      @updatedAt
 
@@ -436,6 +439,7 @@ model Payment {
   gatewayTxnRef         String?       @unique
   capturedAt            DateTime?
   escrowState           String        @default("NONE")
+  deletedAt             DateTime?
   createdAt             DateTime      @default(now())
 }
 
@@ -519,6 +523,7 @@ model Commission {
   rate      Decimal  @db.Decimal(5, 4)
   amount    Decimal  @db.Decimal(12, 2)
   sellerNet Decimal  @db.Decimal(12, 2)
+  deletedAt DateTime?
   createdAt DateTime @default(now())
 }
 

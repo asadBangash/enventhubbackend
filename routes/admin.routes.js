@@ -5,6 +5,7 @@ const verification = require("../controllers/adminVerification.controller");
 const categories = require("../controllers/adminCategories.controller");
 const ops = require("../controllers/adminOps.controller");
 const finance = require("../controllers/adminFinance.controller");
+const records = require("../controllers/adminRecords.controller");
 const payouts = require("../controllers/payout.controller");
 const validate = require("../middleware/validate");
 const authenticate = require("../middleware/authenticate");
@@ -18,6 +19,12 @@ const {
   updateCategorySchema,
   moderateReviewSchema,
   resolveDisputeSchema,
+  bulkDeleteSchema,
+  adminUpdateUserSchema,
+  adminUpdateListingSchema,
+  adminUpdateBookingSchema,
+  adminUpdatePaymentSchema,
+  adminUpdateCommissionSchema,
 } = require("../validators/admin.validator");
 
 const router = express.Router();
@@ -29,6 +36,10 @@ router.get("/dashboard", admin.dashboard);
 
 // Users and sellers
 router.get("/users", users.listUsers);
+router.post("/users/bulk-delete", validate(bulkDeleteSchema), records.bulkDeleteUsers);
+router.get("/users/:id", records.getUser);
+router.patch("/users/:id", validate(adminUpdateUserSchema), records.updateUser);
+router.delete("/users/:id", records.deleteUser);
 router.patch("/users/:id/status", validate(setUserStatusSchema), users.setUserStatus);
 router.get("/sellers", users.listSellers);
 router.patch("/sellers/:id/verification", validate(verificationDecisionSchema), users.decideSellerVerification);
@@ -46,6 +57,10 @@ router.delete("/categories/:id", categories.remove);
 
 // Services (listings) and events
 router.get("/listings", admin.listListings);
+router.post("/listings/bulk-delete", validate(bulkDeleteSchema), records.bulkDeleteListings);
+router.get("/listings/:id", records.getListing);
+router.patch("/listings/:id", validate(adminUpdateListingSchema), records.updateListing);
+router.delete("/listings/:id", records.deleteListing);
 router.patch("/listings/:id/status", validate(moderateListingSchema), admin.moderateListing);
 router.patch("/listings/:id/featured", featured.setFeatured);
 router.get("/events", ops.listEvents);
@@ -59,8 +74,20 @@ router.patch("/disputes/:id", validate(resolveDisputeSchema), ops.resolveDispute
 
 // Money
 router.get("/bookings", finance.listBookings);
+router.post("/bookings/bulk-delete", validate(bulkDeleteSchema), records.bulkDeleteBookings);
+router.get("/bookings/:id", records.getBooking);
+router.patch("/bookings/:id", validate(adminUpdateBookingSchema), records.updateBooking);
+router.delete("/bookings/:id", records.deleteBooking);
 router.get("/payments", finance.listPayments);
+router.post("/payments/bulk-delete", validate(bulkDeleteSchema), records.bulkDeletePayments);
+router.get("/payments/:id", records.getPayment);
+router.patch("/payments/:id", validate(adminUpdatePaymentSchema), records.updatePayment);
+router.delete("/payments/:id", records.deletePayment);
 router.get("/commissions", finance.listCommissions);
+router.post("/commissions/bulk-delete", validate(bulkDeleteSchema), records.bulkDeleteCommissions);
+router.get("/commissions/:id", records.getCommission);
+router.patch("/commissions/:id", validate(adminUpdateCommissionSchema), records.updateCommission);
+router.delete("/commissions/:id", records.deleteCommission);
 router.get("/commission-settings", finance.getCommissionSettings);
 router.patch("/commission-settings", finance.updateCommissionSettings);
 router.get("/payment-settings", finance.getPaymentSettings);

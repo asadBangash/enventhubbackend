@@ -6,12 +6,13 @@ const { getPagination, buildPage } = require("../utils/pagination");
 const { oneOf, money, sellerName } = require("../utils/helpers");
 
 const sellerSelect = { select: { name: true, sellerProfile: { select: { businessName: true } } } };
+const { notDeleted } = require("../utils/softDelete");
 
 // GET /api/admin/bookings?status=CONFIRMED  (FR-ADM-08)
 const listBookings = asyncHandler(async (req, res) => {
   const { page, pageSize, skip, take } = getPagination(req.query, 20);
   const status = oneOf(req.query.status, ["PENDING", "CONFIRMED", "IN_PROGRESS", "COMPLETED", "CANCELLED"]);
-  const where = status ? { status } : {};
+  const where = notDeleted(status ? { status } : {});
 
   const [rows, total] = await Promise.all([
     prisma.booking.findMany({
@@ -61,7 +62,7 @@ const listBookings = asyncHandler(async (req, res) => {
 const listPayments = asyncHandler(async (req, res) => {
   const { page, pageSize, skip, take } = getPagination(req.query, 20);
   const status = oneOf(req.query.status, ["PENDING", "PAID", "FAILED", "REFUNDED"]);
-  const where = status ? { status } : {};
+  const where = notDeleted(status ? { status } : {});
 
   const [rows, total] = await Promise.all([
     prisma.payment.findMany({
@@ -94,7 +95,7 @@ const listCommissions = asyncHandler(async (req, res) => {
   const { page, pageSize, skip, take } = getPagination(req.query, 20);
 
   const missing = await prisma.booking.findMany({
-    where: { payment: { status: "PAID" }, commission: null },
+    where: notDeleted({ payment: { is: { status: "PAID", deletedAt: null } }, commission: null }),
     take: 100,
   });
   for (const booking of missing) {
@@ -105,15 +106,17 @@ const listCommissions = asyncHandler(async (req, res) => {
     }
   }
 
+  const commissionWhere = notDeleted({});
   const [rows, total, sums] = await Promise.all([
     prisma.commission.findMany({
+      where: commissionWhere,
       include: { booking: { include: { seller: sellerSelect } } },
       orderBy: { createdAt: "desc" },
       skip,
       take,
     }),
-    prisma.commission.count(),
-    prisma.commission.aggregate({ _sum: { amount: true, sellerNet: true } }),
+    prisma.commission.count({ where: commissionWhere }),
+    prisma.commission.aggregate({ where: commissionWhere, _sum: { amount: true, sellerNet: true } }),
   ]);
 
   const items = rows.map((c) => ({

@@ -32,6 +32,53 @@ const resolveDisputeSchema = z.object({
   resolution: z.string().trim().min(5, "Please explain the decision.").max(2000),
 });
 
+const bulkDeleteSchema = z.object({
+  ids: z.array(z.coerce.number().int().positive()).min(1).max(200),
+});
+
+const adminUpdateUserSchema = z
+  .object({
+    name: z.string().trim().min(1).max(120).optional(),
+    email: z.string().email().optional(),
+    phone: z.string().trim().max(30).nullable().optional(),
+    city: z.string().trim().max(80).nullable().optional(),
+    status: z.enum(["active", "suspended"]).optional(),
+  })
+  .refine((d) => Object.keys(d).length > 0, { message: "No fields to update." });
+
+const adminUpdateListingSchema = z
+  .object({
+    title: z.string().trim().min(2).max(200).optional(),
+    description: z.string().max(8000).optional(),
+    price: z.coerce.number().nonnegative().optional(),
+    location: z.string().trim().max(200).nullable().optional(),
+    status: z.enum(["DRAFT", "PENDING", "APPROVED", "REJECTED", "ARCHIVED"]).optional(),
+  })
+  .refine((d) => Object.keys(d).length > 0, { message: "No fields to update." });
+
+const adminUpdateBookingSchema = z
+  .object({
+    status: z.enum(["PENDING", "CONFIRMED", "IN_PROGRESS", "COMPLETED", "CANCELLED"]).optional(),
+    amount: z.coerce.number().positive().optional(),
+    note: z.string().trim().max(2000).nullable().optional(),
+  })
+  .refine((d) => Object.keys(d).length > 0, { message: "No fields to update." });
+
+const adminUpdatePaymentSchema = z
+  .object({
+    status: z.enum(["PENDING", "PAID", "FAILED", "REFUNDED"]).optional(),
+    method: z.string().trim().min(1).max(40).optional(),
+  })
+  .refine((d) => Object.keys(d).length > 0, { message: "No fields to update." });
+
+const adminUpdateCommissionSchema = z
+  .object({
+    rate: z.coerce.number().min(0).max(1).optional(),
+    amount: z.coerce.number().nonnegative().optional(),
+    sellerNet: z.coerce.number().nonnegative().optional(),
+  })
+  .refine((d) => Object.keys(d).length > 0, { message: "No fields to update." });
+
 module.exports = {
   setUserStatusSchema,
   verificationDecisionSchema,
@@ -39,4 +86,10 @@ module.exports = {
   updateCategorySchema,
   moderateReviewSchema,
   resolveDisputeSchema,
+  bulkDeleteSchema,
+  adminUpdateUserSchema,
+  adminUpdateListingSchema,
+  adminUpdateBookingSchema,
+  adminUpdatePaymentSchema,
+  adminUpdateCommissionSchema,
 };

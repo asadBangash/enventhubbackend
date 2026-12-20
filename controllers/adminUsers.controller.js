@@ -6,13 +6,14 @@ const { sendSuccess } = require("../utils/apiResponse");
 const { getPagination, buildPage } = require("../utils/pagination");
 const { oneOf } = require("../utils/helpers");
 const { logAction } = require("../services/audit.service");
+const { notDeleted } = require("../utils/softDelete");
 const { notify } = require("../services/notification.service");
 
 // GET /api/admin/users?role=buyer&status=active&q=ali  (FR-ADM-02)
 const listUsers = asyncHandler(async (req, res) => {
   const { page, pageSize, skip, take } = getPagination(req.query, 20);
 
-  const where = { role: { not: "admin" } };
+  const where = notDeleted({ role: { not: "admin" } });
   const role = oneOf(req.query.role, ["buyer", "seller"]);
   const status = oneOf(req.query.status, ["active", "suspended"]);
   if (role) where.role = role;
@@ -58,7 +59,7 @@ const listUsers = asyncHandler(async (req, res) => {
 const listSellers = asyncHandler(async (req, res) => {
   const { page, pageSize, skip, take } = getPagination(req.query, 20);
 
-  const where = { role: "seller" };
+  const where = notDeleted({ role: "seller" });
   const status = oneOf(req.query.status, ["active", "suspended"]);
   const verification = oneOf(req.query.verification, ["not_submitted", "submitted", "approved", "rejected"]);
   if (status) where.status = status;
@@ -118,7 +119,7 @@ const setUserStatus = asyncHandler(async (req, res) => {
   const id = parseId(req.params.id, "User not found.");
   const { status } = req.body;
 
-  const user = await prisma.user.findUnique({ where: { id } });
+  const user = await prisma.user.findFirst({ where: notDeleted({ id }) });
   if (!user || user.role === "admin") throw new AppError("User not found.", 404);
   if (user.id === req.user.id) throw new AppError("You cannot change your own account.", 400);
 

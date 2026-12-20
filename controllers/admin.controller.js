@@ -9,6 +9,7 @@ const { listingInclude } = require("../utils/includes");
 const { oneOf, money, sellerName } = require("../utils/helpers");
 const { logAction } = require("../services/audit.service");
 const { notify } = require("../services/notification.service");
+const { notDeleted } = require("../utils/softDelete");
 
 const LISTING_STATUSES = ["DRAFT", "PENDING", "APPROVED", "REJECTED", "ARCHIVED"];
 
@@ -87,7 +88,7 @@ const dashboard = asyncHandler(async (req, res) => {
 const listListings = asyncHandler(async (req, res) => {
   const { page, pageSize, skip, take } = getPagination(req.query, 20);
   const status = oneOf(req.query.status, LISTING_STATUSES);
-  const where = status ? { status } : { status: { not: "ARCHIVED" } };
+  const where = notDeleted(status ? { status } : { status: { not: "ARCHIVED" } });
   if (req.query.q) where.title = { contains: String(req.query.q) };
 
   const [items, total] = await Promise.all([
@@ -109,8 +110,8 @@ const moderateListing = asyncHandler(async (req, res) => {
   const id = parseId(req.params.id, "Service not found.");
   const status = req.body.status;
 
-  const existing = await prisma.listing.findUnique({
-    where: { id },
+  const existing = await prisma.listing.findFirst({
+    where: notDeleted({ id }),
     include: { seller: { include: { sellerProfile: true } } },
   });
   if (!existing || existing.status === "ARCHIVED") {

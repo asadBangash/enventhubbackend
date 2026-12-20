@@ -70,7 +70,7 @@ const list = asyncHandler(async (req, res) => {
     featured,
   } = req.query;
 
-  const where = {};
+  const where = { deletedAt: null };
   const sellerWhere = {};
 
   if (mine === "true") {
