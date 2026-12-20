@@ -11,14 +11,14 @@ const REQUIRED = ["category", "eventDate", "eventTime", "location", "guests", "b
 
 // Loads an event and makes sure it belongs to this buyer
 const findOwned = async (id, userId) => {
-  const event = await prisma.event.findUnique({ where: { id }, include });
+  const event = await prisma.event.findFirst({ where: { id, deletedAt: null }, include });
   if (!event || event.buyerId !== userId) throw new AppError("Event not found.", 404);
   return event;
 };
 
 const list = asyncHandler(async (req, res) => {
   const { page, pageSize, skip, take } = getPagination(req.query, 100);
-  const where = { buyerId: req.user.id };
+  const where = { buyerId: req.user.id, deletedAt: null };
 
   const [items, total] = await Promise.all([
     prisma.event.findMany({ where, include, orderBy: { eventDate: "asc" }, skip, take }),

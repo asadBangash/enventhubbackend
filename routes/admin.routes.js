@@ -26,6 +26,8 @@ const {
   adminUpdatePaymentSchema,
   adminUpdateCommissionSchema,
   adminUpdateOauthSchema,
+  adminUpdateEventSchema,
+  adminUpdateReviewSchema,
 } = require("../validators/admin.validator");
 
 const router = express.Router();
@@ -65,11 +67,22 @@ router.delete("/listings/:id", records.deleteListing);
 router.patch("/listings/:id/status", validate(moderateListingSchema), admin.moderateListing);
 router.patch("/listings/:id/featured", featured.setFeatured);
 router.get("/events", ops.listEvents);
+router.post("/events/bulk-delete", validate(bulkDeleteSchema), records.bulkDeleteEvents);
+router.get("/events/:id", records.getEvent);
+router.patch("/events/:id", validate(adminUpdateEventSchema), records.updateEvent);
+router.delete("/events/:id", records.deleteEvent);
 
 // Reviews and disputes
 router.get("/reviews", ops.listReviews);
+router.post("/reviews/bulk-delete", validate(bulkDeleteSchema), records.bulkDeleteReviews);
+router.get("/reviews/:id", records.getReview);
+router.patch("/reviews/:id", validate(adminUpdateReviewSchema), records.updateReview);
+router.delete("/reviews/:id", records.deleteReview);
 router.patch("/reviews/:id/status", validate(moderateReviewSchema), ops.moderateReview);
 router.get("/disputes", ops.listDisputes);
+router.post("/disputes/bulk-delete", validate(bulkDeleteSchema), records.bulkDeleteDisputes);
+router.get("/disputes/:id", records.getDispute);
+router.delete("/disputes/:id", records.deleteDispute);
 router.patch("/disputes/:id", validate(resolveDisputeSchema), ops.resolveDispute);
 
 

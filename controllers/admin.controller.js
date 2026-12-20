@@ -37,7 +37,7 @@ const dashboard = asyncHandler(async (req, res) => {
     prisma.listing.count({ where: { status: "APPROVED" } }),
     prisma.listing.count({ where: { status: "PENDING" } }),
     prisma.sellerProfile.count({ where: { verificationStatus: "submitted" } }),
-    prisma.dispute.count({ where: { status: "OPEN" } }),
+    prisma.dispute.count({ where: { status: "OPEN", deletedAt: null } }),
     prisma.booking.count(),
     prisma.booking.count({ where: { status: "COMPLETED" } }),
     prisma.booking.count({ where: { status: "PENDING" } }),

@@ -21,8 +21,8 @@ const stats = asyncHandler(async (req, res) => {
     unreadNotifications,
     recent,
   ] = await Promise.all([
-    prisma.event.count({ where: { buyerId } }),
-    prisma.event.count({ where: { buyerId, status: "UPCOMING", eventDate: { gte: startOfToday } } }),
+    prisma.event.count({ where: { buyerId, deletedAt: null } }),
+    prisma.event.count({ where: { buyerId, deletedAt: null, status: "UPCOMING", eventDate: { gte: startOfToday } } }),
     prisma.serviceRequest.count({ where: { buyerId, status: { in: ["PENDING", "RESPONDED"] } } }),
     prisma.offer.count({ where: { status: "SENT", request: { buyerId } } }),
     prisma.booking.count({ where: { buyerId, status: { in: ["PENDING", "CONFIRMED", "IN_PROGRESS"] } } }),

@@ -316,6 +316,7 @@ model Event {
   budget      Decimal?    @db.Decimal(12, 2)
   description String?     @db.Text
   status      EventStatus @default(UPCOMING)
+  deletedAt   DateTime?
   createdAt   DateTime    @default(now())
   updatedAt   DateTime    @updatedAt
 
@@ -540,6 +541,7 @@ model Review {
   rating    Int
   comment   String       @db.Text
   status    ReviewStatus @default(PUBLISHED)
+  deletedAt DateTime?
   createdAt DateTime     @default(now())
 
   @@index([sellerId])
@@ -592,6 +594,7 @@ model Dispute {
   description String        @db.Text
   status      DisputeStatus @default(OPEN)
   resolution  String?       @db.Text
+  deletedAt   DateTime?
   createdAt   DateTime      @default(now())
   updatedAt   DateTime      @updatedAt
 

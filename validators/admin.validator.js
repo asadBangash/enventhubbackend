@@ -71,6 +71,25 @@ const adminUpdatePaymentSchema = z
   })
   .refine((d) => Object.keys(d).length > 0, { message: "No fields to update." });
 
+const adminUpdateEventSchema = z
+  .object({
+    name: z.string().trim().min(2).max(200).optional(),
+    status: z.enum(["DRAFT", "UPCOMING", "CANCELLED"]).optional(),
+    category: z.string().trim().max(80).nullable().optional(),
+    location: z.string().trim().max(200).nullable().optional(),
+    guests: z.coerce.number().int().positive().nullable().optional(),
+    budget: z.coerce.number().nonnegative().nullable().optional(),
+    description: z.string().max(5000).nullable().optional(),
+  })
+  .refine((d) => Object.keys(d).length > 0, { message: "No fields to update." });
+
+const adminUpdateReviewSchema = z
+  .object({
+    status: z.enum(["PUBLISHED", "REMOVED"]).optional(),
+    comment: z.string().trim().min(1).max(2000).optional(),
+  })
+  .refine((d) => Object.keys(d).length > 0, { message: "No fields to update." });
+
 const adminUpdateOauthSchema = z.object({
   googleClientId: z
     .string()
@@ -101,4 +120,6 @@ module.exports = {
   adminUpdatePaymentSchema,
   adminUpdateCommissionSchema,
   adminUpdateOauthSchema,
+  adminUpdateEventSchema,
+  adminUpdateReviewSchema,
 };

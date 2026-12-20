@@ -34,6 +34,7 @@ const ratingsFor = async (sellerIds) => {
     where: {
       sellerId: { in: sellerIds },
       status: "PUBLISHED",
+      deletedAt: null,
     },
     _avg: { rating: true },
     _count: { _all: true },

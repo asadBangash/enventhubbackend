@@ -9,7 +9,7 @@ const { notify } = require("../services/notification.service");
 // GET /api/reviews?sellerId=2  (public: published reviews only)
 const list = asyncHandler(async (req, res) => {
   const { page, pageSize, skip, take } = getPagination(req.query, 20);
-  const where = { status: "PUBLISHED" };
+  const where = { status: "PUBLISHED", deletedAt: null };
 
   if (req.query.sellerId) {
     const sellerId = Number(req.query.sellerId);

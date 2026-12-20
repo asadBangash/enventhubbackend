@@ -4,7 +4,7 @@ const asyncHandler = require("../utils/asyncHandler");
 const parseId = require("../utils/parseId");
 const { sendSuccess } = require("../utils/apiResponse");
 const { notDeleted, softDeleteNow } = require("../utils/softDelete");
-const { toListing } = require("../utils/serializers");
+const { toListing, toEvent } = require("../utils/serializers");
 const { listingInclude } = require("../utils/includes");
 const { logAction } = require("../services/audit.service");
 const { sellerName } = require("../utils/helpers");
@@ -355,6 +355,171 @@ const bulkDeleteCommissions = asyncHandler(async (req, res) => {
   sendSuccess(res, { deleted: result.count }, `${result.count} commission row(s) removed.`);
 });
 
+const eventInclude = { services: true, buyer: { select: { id: true, name: true } } };
+
+const eventAdminDetail = (e) => ({
+  ...toEvent(e),
+  organizer: e.buyer?.name,
+  buyerId: e.buyerId,
+  servicesCount: e.services?.length ?? 0,
+});
+
+const getEvent = asyncHandler(async (req, res) => {
+  const id = parseId(req.params.id, "Event not found.");
+  const e = await prisma.event.findFirst({ where: notDeleted({ id }), include: eventInclude });
+  if (!e) throw new AppError("Event not found.", 404);
+  sendSuccess(res, eventAdminDetail(e));
+});
+
+const updateEvent = asyncHandler(async (req, res) => {
+  const id = parseId(req.params.id, "Event not found.");
+  await findActive(prisma.event, id, "Event not found.");
+  const { name, status, location, category, guests, budget, description } = req.body;
+  const data = {};
+  if (name !== undefined) data.name = name;
+  if (status !== undefined) data.status = status;
+  if (location !== undefined) data.location = location;
+  if (category !== undefined) data.category = category;
+  if (guests !== undefined) data.guests = guests;
+  if (budget !== undefined) data.budget = budget;
+  if (description !== undefined) data.description = description;
+
+  const e = await prisma.$transaction(async (tx) => {
+    const row = await tx.event.update({ where: { id }, data, include: eventInclude });
+    await logAction(req.user.id, "EVENT_UPDATED", "Event", id, row.name, tx);
+    return row;
+  });
+  sendSuccess(res, eventAdminDetail(e), "Event updated.");
+});
+
+const deleteEvent = asyncHandler(async (req, res) => {
+  const id = parseId(req.params.id, "Event not found.");
+  const existing = await findActive(prisma.event, id, "Event not found.");
+  const now = softDeleteNow();
+  await prisma.$transaction(async (tx) => {
+    await tx.event.update({ where: { id }, data: { deletedAt: now, status: "CANCELLED" } });
+    await logAction(req.user.id, "EVENT_SOFT_DELETED", "Event", id, existing.name, tx);
+  });
+  sendSuccess(res, { id }, "Event removed.");
+});
+
+const bulkDeleteEvents = asyncHandler(async (req, res) => {
+  const ids = [...new Set(req.body.ids)];
+  const now = softDeleteNow();
+  const result = await prisma.event.updateMany({
+    where: { id: { in: ids }, deletedAt: null },
+    data: { deletedAt: now, status: "CANCELLED" },
+  });
+  sendSuccess(res, { deleted: result.count }, `${result.count} event(s) removed.`);
+});
+
+const reviewDetail = (r) => ({
+  id: r.id,
+  bookingId: r.bookingId,
+  buyer: r.buyer?.name,
+  seller: r.seller ? sellerName(r.seller) : null,
+  service: r.booking?.listing?.title ?? null,
+  rating: r.rating,
+  comment: r.comment,
+  status: r.status,
+  createdAt: r.createdAt.toISOString(),
+});
+
+const reviewInclude = {
+  buyer: { select: { name: true } },
+  seller: sellerSelect,
+  booking: { select: { listing: { select: { title: true } } } },
+};
+
+const getReview = asyncHandler(async (req, res) => {
+  const id = parseId(req.params.id, "Review not found.");
+  const r = await prisma.review.findFirst({ where: notDeleted({ id }), include: reviewInclude });
+  if (!r) throw new AppError("Review not found.", 404);
+  sendSuccess(res, reviewDetail(r));
+});
+
+const updateReview = asyncHandler(async (req, res) => {
+  const id = parseId(req.params.id, "Review not found.");
+  await findActive(prisma.review, id, "Review not found.");
+  const { status, comment } = req.body;
+  const data = {};
+  if (status !== undefined) data.status = status;
+  if (comment !== undefined) data.comment = comment;
+
+  const r = await prisma.$transaction(async (tx) => {
+    const row = await tx.review.update({ where: { id }, data, include: reviewInclude });
+    await logAction(req.user.id, "REVIEW_UPDATED", "Review", id, "", tx);
+    return row;
+  });
+  sendSuccess(res, reviewDetail(r), "Review updated.");
+});
+
+const deleteReview = asyncHandler(async (req, res) => {
+  const id = parseId(req.params.id, "Review not found.");
+  await findActive(prisma.review, id, "Review not found.");
+  const now = softDeleteNow();
+  await prisma.$transaction(async (tx) => {
+    await tx.review.update({ where: { id }, data: { deletedAt: now, status: "REMOVED" } });
+    await logAction(req.user.id, "REVIEW_SOFT_DELETED", "Review", id, "", tx);
+  });
+  sendSuccess(res, { id }, "Review removed.");
+});
+
+const bulkDeleteReviews = asyncHandler(async (req, res) => {
+  const ids = [...new Set(req.body.ids)];
+  const now = softDeleteNow();
+  const result = await prisma.review.updateMany({
+    where: { id: { in: ids }, deletedAt: null },
+    data: { deletedAt: now, status: "REMOVED" },
+  });
+  sendSuccess(res, { deleted: result.count }, `${result.count} review(s) removed.`);
+});
+
+const disputeDetail = (d) => ({
+  id: d.id,
+  bookingId: d.bookingId,
+  buyer: d.booking?.buyer?.name,
+  seller: d.booking?.seller ? sellerName(d.booking.seller) : null,
+  raisedBy: d.raisedBy?.name,
+  reason: d.description,
+  status: d.status,
+  resolution: d.resolution,
+  createdAt: d.createdAt.toISOString(),
+});
+
+const disputeInclude = {
+  raisedBy: { select: { name: true } },
+  booking: { include: { buyer: { select: { name: true } }, seller: sellerSelect } },
+};
+
+const getDispute = asyncHandler(async (req, res) => {
+  const id = parseId(req.params.id, "Dispute not found.");
+  const d = await prisma.dispute.findFirst({ where: notDeleted({ id }), include: disputeInclude });
+  if (!d) throw new AppError("Dispute not found.", 404);
+  sendSuccess(res, disputeDetail(d));
+});
+
+const deleteDispute = asyncHandler(async (req, res) => {
+  const id = parseId(req.params.id, "Dispute not found.");
+  await findActive(prisma.dispute, id, "Dispute not found.");
+  const now = softDeleteNow();
+  await prisma.$transaction(async (tx) => {
+    await tx.dispute.update({ where: { id }, data: { deletedAt: now } });
+    await logAction(req.user.id, "DISPUTE_SOFT_DELETED", "Dispute", id, "", tx);
+  });
+  sendSuccess(res, { id }, "Dispute removed.");
+});
+
+const bulkDeleteDisputes = asyncHandler(async (req, res) => {
+  const ids = [...new Set(req.body.ids)];
+  const now = softDeleteNow();
+  const result = await prisma.dispute.updateMany({
+    where: { id: { in: ids }, deletedAt: null },
+    data: { deletedAt: now },
+  });
+  sendSuccess(res, { deleted: result.count }, `${result.count} dispute(s) removed.`);
+});
+
 module.exports = {
   getUser,
   updateUser,
@@ -376,4 +541,15 @@ module.exports = {
   updateCommission,
   deleteCommission,
   bulkDeleteCommissions,
+  getEvent,
+  updateEvent,
+  deleteEvent,
+  bulkDeleteEvents,
+  getReview,
+  updateReview,
+  deleteReview,
+  bulkDeleteReviews,
+  getDispute,
+  deleteDispute,
+  bulkDeleteDisputes,
 };

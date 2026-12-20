@@ -19,7 +19,7 @@ const toDispute = (d, meId) => ({
 const list = asyncHandler(async (req, res) => {
   const { page, pageSize, skip, take } = getPagination(req.query, 50);
   const me = req.user.id;
-  const where = { booking: { OR: [{ buyerId: me }, { sellerId: me }] } };
+  const where = { deletedAt: null, booking: { OR: [{ buyerId: me }, { sellerId: me }] } };
 
   const [items, total] = await Promise.all([
     prisma.dispute.findMany({ where, orderBy: { createdAt: "desc" }, skip, take }),

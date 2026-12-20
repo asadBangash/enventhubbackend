@@ -39,7 +39,7 @@ const getProfile = asyncHandler(async (req, res) => {
       take: 30,
     }),
     prisma.review.aggregate({
-      where: { sellerId: user.id, status: "PUBLISHED" },
+      where: { sellerId: user.id, status: "PUBLISHED", deletedAt: null },
       _avg: { rating: true },
       _count: true,
     }),
@@ -97,7 +97,7 @@ const listFeatured = asyncHandler(async (req, res) => {
   const [ratings, bookings] = await Promise.all([
     prisma.review.groupBy({
       by: ["sellerId"],
-      where: { sellerId: { in: sellerIds }, status: "PUBLISHED" },
+      where: { sellerId: { in: sellerIds }, status: "PUBLISHED", deletedAt: null },
       _avg: { rating: true },
       _count: { _all: true },
     }),

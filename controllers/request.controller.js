@@ -51,7 +51,7 @@ const create = asyncHandler(async (req, res) => {
 
   if (data.eventId) {
     const event = await prisma.event.findFirst({
-      where: { id: data.eventId, buyerId: req.user.id },
+      where: { id: data.eventId, buyerId: req.user.id, deletedAt: null },
     });
     if (!event) throw new AppError("Event not found.", 404);
   }
